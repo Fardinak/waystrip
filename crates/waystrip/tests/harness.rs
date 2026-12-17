@@ -30,6 +30,7 @@ const PITCH: usize = 64;
 const KEY_F1: u16 = 59;
 const KEY_F12: u16 = 88;
 const KEY_VOLUMEUP: u16 = 115;
+const KEY_PLAYPAUSE: u16 = 164;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -484,8 +485,14 @@ fn quickshell_harness() -> Option<Harness> {
     Some(h)
 }
 
-/// Centres of keys in the default shell (see share/waystrip/touchbar/shell.qml).
-const VOLUMEUP_X: i32 = 2008 - 8 - 52;
+/// Centres of keys in the default shell (see share/waystrip/touchbar/shell.qml
+/// and ControlStrip.qml). Closed, the strip ends with the chevron, brightness,
+/// keyboard backlight, play/pause and volume keys, 104 wide and 3 apart; open,
+/// it ends with volume up.
+const PLAYPAUSE_X: i32 = 2008 - 8 - 52 - 107;
+const CHEVRON_X: i32 = 2008 - 8 - 4 * 107 - 73 / 2;
+const OPEN_VOLUMEUP_X: i32 = 2008 - 8 - 52;
+const OPEN_CLOSE_X: i32 = 8 + 40;
 fn f_key_x(n: i32) -> i32 {
     let left = 8;
     let width = (2008 - 8 - left - 11 * 8) as f64 / 12.0;
@@ -506,13 +513,13 @@ fn default_shell_renders_and_sends_keys() {
     let (_, normal) = h.screenshot("touchbar-normal.png");
     h.ping();
 
-    h.tap_expect(VOLUMEUP_X, KEY_VOLUMEUP);
+    h.tap_expect(PLAYPAUSE_X, KEY_PLAYPAUSE);
 
     // Sliding off a key releases it; the drag stays with the surface.
-    h.touch_down(1, VOLUMEUP_X, 30);
+    h.touch_down(1, PLAYPAUSE_X, 30);
     h.expect(
         ClientMsg::Key {
-            code: KEY_VOLUMEUP,
+            code: KEY_PLAYPAUSE,
             pressed: true,
         },
         Duration::from_secs(3),
@@ -520,7 +527,7 @@ fn default_shell_renders_and_sends_keys() {
     h.touch_move(1, 1000);
     h.expect(
         ClientMsg::Key {
-            code: KEY_VOLUMEUP,
+            code: KEY_PLAYPAUSE,
             pressed: false,
         },
         Duration::from_secs(3),
@@ -536,13 +543,13 @@ fn default_shell_renders_and_sends_keys() {
     h.tap_expect(f_key_x(12), KEY_F12);
     h.send(&ServerMsg::Fn { pressed: false }, &[]);
     std::thread::sleep(Duration::from_millis(700));
-    h.tap_expect(VOLUMEUP_X, KEY_VOLUMEUP);
+    h.tap_expect(PLAYPAUSE_X, KEY_PLAYPAUSE);
 
     // A held key is released when the display goes away; nothing more is sent.
-    h.touch_down(0, VOLUMEUP_X, 30);
+    h.touch_down(0, PLAYPAUSE_X, 30);
     h.expect(
         ClientMsg::Key {
-            code: KEY_VOLUMEUP,
+            code: KEY_PLAYPAUSE,
             pressed: true,
         },
         Duration::from_secs(3),
@@ -565,6 +572,17 @@ fn default_shell_renders_and_sends_keys() {
         );
     }
     h.quiet(Duration::from_millis(500));
+
+    // The chevron opens the control strip; its keys send keys too.
+    h.touch_down(0, CHEVRON_X, 30);
+    h.touch_up(0);
+    std::thread::sleep(Duration::from_millis(700));
+    let (_, open) = h.screenshot("touchbar-open.png");
+    assert_ne!(normal, open, "the chevron did not open the strip");
+    h.tap_expect(OPEN_VOLUMEUP_X, KEY_VOLUMEUP);
+    h.touch_down(0, OPEN_CLOSE_X, 30);
+    h.touch_up(0);
+    h.quiet(Duration::from_millis(700));
 }
 
 #[test]
@@ -632,7 +650,7 @@ fn stopped_shell_is_detected_and_replaced() {
     h.ping();
     // It maps again (Acquire is still in force; maybe re-sent after a release).
     std::thread::sleep(Duration::from_secs(2));
-    h.tap_expect(VOLUMEUP_X, KEY_VOLUMEUP);
+    h.tap_expect(PLAYPAUSE_X, KEY_PLAYPAUSE);
 }
 
 #[test]

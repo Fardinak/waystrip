@@ -1,7 +1,7 @@
 // The default Touch Bar shell for waystrip (2008x60, black for the OLED).
 //
 // Copy this whole directory to ~/.config/quickshell/touchbar/ to make it your
-// own; this file needs Key.qml, Strip.qml and icons/ next to it.
+// own; this file needs the other .qml files and icons/ next to it.
 
 import QtQuick
 import QtQuick.Layouts
@@ -10,6 +10,15 @@ import Quickshell.Wayland
 import Quickshell.Services.UPower
 
 ShellRoot {
+    id: shell
+
+    // The normal row:
+    //   "keys"   status, then every system key in groups
+    //   "strip"  status, then a control strip: a few keys that open into
+    //            every key, with sliders for brightness, keyboard backlight
+    //            and volume (see ControlStrip.qml)
+    property string layout: "strip"
+
     PanelWindow {
         anchors { left: true; right: true; top: true; bottom: true }
         exclusionMode: ExclusionMode.Ignore
@@ -32,31 +41,56 @@ ShellRoot {
                 width: visible ? 136 : 0
             }
 
-            // Normal row: status on the left, system controls on the right.
-            RowLayout {
+            // Normal row, in the layout chosen above.
+            Loader {
                 visible: !Strip.fn
                 anchors { left: esc.right; leftMargin: esc.visible ? 8 : 0; right: parent.right; top: parent.top; bottom: parent.bottom }
-                spacing: 18
+                sourceComponent: shell.layout === "strip" ? stripRow : keysRow
+            }
 
-                Status { Layout.fillWidth: true; Layout.fillHeight: true }
+            Component {
+                id: keysRow
+                RowLayout {
+                    spacing: 18
 
-                Group {
-                    keys: [{ name: "BRIGHTNESSDOWN", icon: "brightness-down" },
-                           { name: "BRIGHTNESSUP", icon: "brightness-up" }]
+                    Status { Layout.fillWidth: true; Layout.fillHeight: true }
+
+                    KeyGroup {
+                        keys: [{ name: "BRIGHTNESSDOWN", icon: "brightness-down" },
+                               { name: "BRIGHTNESSUP", icon: "brightness-up" }]
+                    }
+                    KeyGroup {
+                        keys: [{ name: "KBDILLUMDOWN", icon: "keyboard-down" },
+                               { name: "KBDILLUMUP", icon: "keyboard-up" }]
+                    }
+                    KeyGroup {
+                        keys: [{ name: "PREVIOUSSONG", icon: "previous" },
+                               { name: "PLAYPAUSE", icon: "play-pause" },
+                               { name: "NEXTSONG", icon: "next" }]
+                    }
+                    KeyGroup {
+                        keys: [{ name: "MUTE", icon: "mute" },
+                               { name: "VOLUMEDOWN", icon: "volume-down" },
+                               { name: "VOLUMEUP", icon: "volume-up" }]
+                    }
                 }
-                Group {
-                    keys: [{ name: "KBDILLUMDOWN", icon: "keyboard-down" },
-                           { name: "KBDILLUMUP", icon: "keyboard-up" }]
-                }
-                Group {
-                    keys: [{ name: "PREVIOUSSONG", icon: "previous" },
-                           { name: "PLAYPAUSE", icon: "play-pause" },
-                           { name: "NEXTSONG", icon: "next" }]
-                }
-                Group {
-                    keys: [{ name: "MUTE", icon: "mute" },
-                           { name: "VOLUMEDOWN", icon: "volume-down" },
-                           { name: "VOLUMEUP", icon: "volume-up" }]
+            }
+
+            Component {
+                id: stripRow
+                Item {
+                    Status {
+                        anchors { left: parent.left; top: parent.top; bottom: parent.bottom
+                                  right: controls.left; rightMargin: 18 }
+                        opacity: controls.expanded ? 0 : 1
+                        Behavior on opacity { NumberAnimation { duration: 160 } }
+                    }
+
+                    ControlStrip {
+                        id: controls
+                        fullWidth: parent.width
+                        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                    }
                 }
             }
 
@@ -77,25 +111,6 @@ ShellRoot {
                         Layout.preferredWidth: 100
                     }
                 }
-            }
-        }
-    }
-
-    component Group: Row {
-        id: group
-        property var keys: []
-        Layout.fillHeight: true
-        spacing: 3
-        Repeater {
-            model: group.keys
-            Key {
-                required property var modelData
-                required property int index
-                name: modelData.name
-                icon: modelData.icon
-                height: parent.height
-                first: index === 0
-                last: index === group.keys.length - 1
             }
         }
     }

@@ -24,7 +24,10 @@
 - `waystrip`: DRM output with rotation and damage, touch, layer shell and
   xdg-shell (`wl_shm` only), shell launch and config lookup, QML control
   socket.
-- `share/waystrip/touchbar/`: default shell and the `Strip.qml` helper.
+- `share/waystrip/touchbar/`: default shell (a control strip with brightness,
+  keyboard backlight and volume sliders, or every key in groups), its parts
+  (`ControlStrip.qml`, `LevelSlider.qml`, `BacklightLevel.qml`, …) and the
+  `Strip.qml` helper.
 - Packaging: Arch `PKGBUILD` (0.5.0) with units, udev rule and install script.
 
 Unit and integration tests pass without hardware (`cargo test`); the tests that
