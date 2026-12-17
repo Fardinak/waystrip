@@ -44,6 +44,16 @@ pub const RELEASE_HOLD: Duration = ms(3_000);
 
 pub const KEY_SYSRQ: u16 = 99;
 
+/// Ctrl, Shift, Alt and Meta, left and right. Held on the internal keyboard,
+/// they are held on the virtual keyboard too while a client's key is down:
+/// the compositor keeps modifier state per keyboard, so Ctrl+Alt there and F2
+/// here would otherwise arrive as a plain F2.
+pub const MODIFIERS: [u16; 8] = [29, 97, 42, 54, 56, 100, 125, 126];
+
+fn is_modifier(code: u16) -> bool {
+    MODIFIERS.contains(&code)
+}
+
 /// Real `KEY_*` codes from `linux/input-event-codes.h`, without `BTN_*`.
 const KEY_RANGES: [(u16, u16); 14] = [
     (0x1, 0x53),
@@ -142,6 +152,8 @@ pub enum Event {
     Hotplug,
     Resumed,
     Fn(bool),
+    /// [`MODIFIERS`] held on the internal keyboard.
+    Modifiers(BTreeSet<u16>),
     Shutdown,
 }
 
@@ -280,7 +292,13 @@ pub struct Machine {
     pending: Vec<Pending>,
     client: Option<Client>,
     dev: Dev,
+    /// Keys the client holds down on the virtual keyboard.
     held: BTreeSet<u16>,
+    /// Modifiers held on the internal keyboard (while watched).
+    physical: BTreeSet<u16>,
+    /// Modifiers down on the virtual keyboard because they are in `physical`
+    /// while the client holds a non-modifier key; never in `held`.
+    mirrored: BTreeSet<u16>,
     grace_until: Option<Time>,
     graces: VecDeque<Time>,
     stopping: bool,
@@ -308,6 +326,8 @@ impl Machine {
             client: None,
             dev: Dev::Closed,
             held: BTreeSet::new(),
+            physical: BTreeSet::new(),
+            mirrored: BTreeSet::new(),
             grace_until: None,
             graces: VecDeque::new(),
             stopping: false,
@@ -426,8 +446,43 @@ impl Machine {
                     }
                 }
             }
+            Event::Modifiers(modifiers) => {
+                let before = self.down();
+                self.physical = modifiers.into_iter().filter(|&c| is_modifier(c)).collect();
+                self.mirror(before);
+            }
             Event::Shutdown => self.shutdown(now),
         }
+    }
+
+    /// What is down on the virtual keyboard.
+    fn down(&self) -> BTreeSet<u16> {
+        self.held.union(&self.mirrored).copied().collect()
+    }
+
+    /// Recompute `mirrored` and press or release what changed since `before`.
+    fn mirror(&mut self, before: BTreeSet<u16>) {
+        self.mirrored = if self.held.iter().any(|&c| !is_modifier(c)) {
+            self.physical.difference(&self.held).copied().collect()
+        } else {
+            BTreeSet::new()
+        };
+        let after = self.down();
+        self.emit_diff(&before, &after);
+    }
+
+    /// Releases before presses; modifiers go down before other keys and up
+    /// after them.
+    fn emit_diff(&mut self, before: &BTreeSet<u16>, after: &BTreeSet<u16>) {
+        let released = before.difference(after);
+        let (mods, keys): (Vec<u16>, Vec<u16>) = released.partition(|&&c| is_modifier(c));
+        let pressed = after.difference(before);
+        let (new_mods, new_keys): (Vec<u16>, Vec<u16>) = pressed.partition(|&&c| is_modifier(c));
+        let key = |code, pressed| Action::Key { code, pressed };
+        self.out.extend(keys.into_iter().map(|c| key(c, false)));
+        self.out.extend(mods.into_iter().map(|c| key(c, false)));
+        self.out.extend(new_mods.into_iter().map(|c| key(c, true)));
+        self.out.extend(new_keys.into_iter().map(|c| key(c, true)));
     }
 
     fn connected(&mut self, now: Time, id: ClientId, standing: Standing) {
@@ -536,14 +591,13 @@ impl Machine {
                 }
             }
             ClientMsg::Key { code, pressed } if granted && key_allowed(code) => {
-                let changed = if pressed {
-                    self.held.insert(code)
+                let before = self.down();
+                if pressed {
+                    self.held.insert(code);
                 } else {
-                    self.held.remove(&code)
-                };
-                if changed {
-                    self.out.push(Action::Key { code, pressed });
+                    self.held.remove(&code);
                 }
+                self.mirror(before);
             }
             ClientMsg::Key { .. } => {}
             ClientMsg::Backlight { level } => {
@@ -603,12 +657,12 @@ impl Machine {
 
     /// Take the devices back and release keys. Idempotent.
     fn revoke(&mut self, now: Time) {
-        for code in std::mem::take(&mut self.held) {
-            self.out.push(Action::Key {
-                code,
-                pressed: false,
-            });
-        }
+        let before = self.down();
+        self.held.clear();
+        self.mirrored.clear();
+        // Read again when the next grant starts watching the keyboard.
+        self.physical.clear();
+        self.emit_diff(&before, &BTreeSet::new());
         match std::mem::replace(&mut self.dev, Dev::Closed) {
             Dev::Granted(g) => {
                 if now.saturating_sub(g.since) >= STABLE_GRANT {
@@ -1171,6 +1225,125 @@ mod tests {
             assert!(out.contains(&Action::Grant { client: id }), "round {round}");
             h.alive_for(id, 31);
         }
+    }
+
+    fn key(code: u16, pressed: bool) -> Action {
+        Action::Key { code, pressed }
+    }
+
+    fn key_actions(out: &[Action]) -> Vec<Action> {
+        out.iter()
+            .filter(|a| matches!(a, Action::Key { .. }))
+            .cloned()
+            .collect()
+    }
+
+    fn client_key(h: &mut H, code: u16, pressed: bool) -> Vec<Action> {
+        key_actions(&h.msg(A, ClientMsg::Key { code, pressed }))
+    }
+
+    const CTRL: u16 = 29;
+    const ALT: u16 = 56;
+    const SHIFT: u16 = 42;
+    const F2: u16 = 60;
+
+    fn physical(h: &mut H, codes: &[u16]) -> Vec<Action> {
+        key_actions(&h.ev(Event::Modifiers(codes.iter().copied().collect())))
+    }
+
+    #[test]
+    fn keys_carry_modifiers_held_on_the_internal_keyboard() {
+        let mut h = H::granted(A);
+        // Holding modifiers alone presses nothing on the virtual keyboard.
+        assert!(physical(&mut h, &[CTRL, ALT]).is_empty());
+        assert_eq!(
+            client_key(&mut h, F2, true),
+            [key(CTRL, true), key(ALT, true), key(F2, true)]
+        );
+        assert_eq!(
+            client_key(&mut h, F2, false),
+            [key(F2, false), key(CTRL, false), key(ALT, false)]
+        );
+        // Let go on the keyboard: nothing left to release.
+        assert!(physical(&mut h, &[]).is_empty());
+        assert_eq!(client_key(&mut h, F2, true), [key(F2, true)]);
+        assert_eq!(client_key(&mut h, F2, false), [key(F2, false)]);
+    }
+
+    #[test]
+    fn modifiers_the_client_sends_itself_are_not_doubled() {
+        let mut h = H::granted(A);
+        physical(&mut h, &[CTRL, ALT]);
+        // Strip.key("F2", ["LEFTCTRL"]) while Ctrl+Alt are held.
+        assert_eq!(client_key(&mut h, CTRL, true), [key(CTRL, true)]);
+        assert_eq!(
+            client_key(&mut h, F2, true),
+            [key(ALT, true), key(F2, true)]
+        );
+        assert_eq!(
+            client_key(&mut h, F2, false),
+            [key(F2, false), key(ALT, false)]
+        );
+        assert_eq!(client_key(&mut h, CTRL, false), [key(CTRL, false)]);
+
+        // The client lets go of a modifier the keyboard still holds while
+        // its key is down: it stays down, now mirrored.
+        client_key(&mut h, SHIFT, true);
+        physical(&mut h, &[SHIFT]);
+        assert_eq!(client_key(&mut h, F2, true), [key(F2, true)]);
+        assert!(client_key(&mut h, SHIFT, false).is_empty());
+        assert_eq!(
+            client_key(&mut h, F2, false),
+            [key(F2, false), key(SHIFT, false)]
+        );
+    }
+
+    #[test]
+    fn held_keys_follow_the_keyboard_modifiers() {
+        let mut h = H::granted(A);
+        assert_eq!(client_key(&mut h, F2, true), [key(F2, true)]);
+        assert_eq!(physical(&mut h, &[CTRL]), [key(CTRL, true)]);
+        assert_eq!(physical(&mut h, &[CTRL, SHIFT]), [key(SHIFT, true)]);
+        assert_eq!(physical(&mut h, &[SHIFT]), [key(CTRL, false)]);
+        // Repeats and unrelated keys change nothing.
+        assert!(physical(&mut h, &[SHIFT]).is_empty());
+        assert!(physical(&mut h, &[SHIFT, 30]).is_empty());
+        assert_eq!(
+            client_key(&mut h, F2, false),
+            [key(F2, false), key(SHIFT, false)]
+        );
+    }
+
+    #[test]
+    fn mirrored_modifiers_are_released_with_the_grant() {
+        for end in ["hang", "release", "inactive"] {
+            let mut h = H::granted(A);
+            physical(&mut h, &[CTRL, ALT]);
+            client_key(&mut h, F2, true);
+            let out = match end {
+                "hang" => h.ev(Event::Hung { id: A }),
+                "release" => h.msg(A, ClientMsg::Release),
+                _ => h.ev(Event::Standing {
+                    id: A,
+                    standing: Standing::Waiting,
+                }),
+            };
+            assert_eq!(
+                key_actions(&out),
+                [key(F2, false), key(CTRL, false), key(ALT, false)],
+                "{end}"
+            );
+            // The keyboard state is read again on the next grant.
+            assert!(physical(&mut h, &[]).is_empty(), "{end}");
+        }
+    }
+
+    #[test]
+    fn modifiers_without_a_grant_press_nothing() {
+        let mut h = H::ready();
+        h.connect(A);
+        assert!(physical(&mut h, &[CTRL]).is_empty());
+        assert!(client_key(&mut h, F2, true).is_empty());
     }
 
     #[test]

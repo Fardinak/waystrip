@@ -292,10 +292,15 @@ impl Rig {
     }
 
     fn press_fn(&mut self, pressed: bool) {
+        self.press(KEY_FN, pressed);
+    }
+
+    /// A key on the internal keyboard.
+    fn press(&mut self, code: u16, pressed: bool) {
         // struct input_event on 64-bit: timeval, type, code, value.
         let mut event = [0u8; 24];
         event[16..18].copy_from_slice(&1u16.to_ne_bytes());
-        event[18..20].copy_from_slice(&KEY_FN.to_ne_bytes());
+        event[18..20].copy_from_slice(&code.to_ne_bytes());
         event[20..24].copy_from_slice(&(pressed as i32).to_ne_bytes());
         self.fn_writer.write_all(&event).unwrap();
     }
@@ -425,6 +430,54 @@ fn hung_client_is_dropped_and_keys_released() {
     assert!(log.contains(&"key 30 false".to_owned()));
     assert!(!log.iter().any(|l| l.starts_with("key 99")));
     assert!(log.contains(&"drop_master".to_owned()) && log.contains(&"revoke".to_owned()));
+}
+
+#[test]
+fn keys_carry_modifiers_held_on_the_internal_keyboard() {
+    const CTRL: u16 = 29;
+    const ALT: u16 = 56;
+    const F2: u16 = 60;
+    let mut rig = Rig::start("modifiers");
+    let mut client = rig.granted();
+    rig.press(CTRL, true);
+    rig.press(ALT, true);
+    // Fn events go through the same reads, so once this arrives the
+    // modifiers have been seen too.
+    rig.press_fn(true);
+    assert_eq!(client.next(), ServerMsg::Fn { pressed: true });
+    for pressed in [true, false] {
+        client.send(ClientMsg::Key { code: F2, pressed });
+    }
+    let expected = [
+        "key 29 true",
+        "key 56 true",
+        "key 60 true",
+        "key 60 false",
+        "key 29 false",
+        "key 56 false",
+    ];
+    let keys = |rig: &Rig| -> Vec<String> {
+        rig.kernel_log()
+            .into_iter()
+            .filter(|l| l.starts_with("key "))
+            .collect()
+    };
+    rig.wait_for("F2 with Ctrl+Alt", || keys(&rig).len() >= expected.len());
+    assert_eq!(keys(&rig), expected);
+
+    // Released on the keyboard: F2 goes alone.
+    rig.press(CTRL, false);
+    rig.press(ALT, false);
+    rig.press_fn(false);
+    assert_eq!(client.next(), ServerMsg::Fn { pressed: false });
+    for pressed in [true, false] {
+        client.send(ClientMsg::Key { code: F2, pressed });
+    }
+    rig.wait_for("plain F2", || keys(&rig).len() >= expected.len() + 2);
+    assert_eq!(
+        keys(&rig)[expected.len()..],
+        ["key 60 true", "key 60 false"]
+    );
 }
 
 #[test]

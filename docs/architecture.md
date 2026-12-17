@@ -13,7 +13,7 @@ exception and has to be justified by a live, responsive client.
 
 | Component | Runs as | Owns |
 |---|---|---|
-| `waystripd` | root, system service | USB mode, opening and revoking the DRM card and touch device, `/dev/uinput`, Fn detection, backlight |
+| `waystripd` | root, system service | USB mode, opening and revoking the DRM card and touch device, `/dev/uinput`, Fn and modifier detection, backlight |
 | `waystrip` | user, user service | Wayland compositor for one output, DRM modeset and drawing, touch to `wl_touch`, launching the shell, control socket for QML |
 | Quickshell | child of `waystrip` | Everything you see |
 | `waystrip-touchbar-mode` | root | The only code that writes `bConfigurationValue`; used by `waystripd` and by its `ExecStopPost` |
@@ -99,6 +99,14 @@ Client to `waystripd`:
 | `{"type":"key","code":59,"pressed":true}` | Press or release one Linux `KEY_*` code (here F1). Ignored unless you hold the display, and always for `KEY_SYSRQ` |
 | `{"type":"backlight","level":"dim"}` | `off`, `dim` or `on`. Only while you hold the display; reset to `on` with every handover |
 
+Keys go out on `waystripd`'s own virtual keyboard. The compositor keeps
+modifier state per keyboard, so while one of your non-modifier keys is down,
+`waystripd` also holds down the Ctrl, Shift, Alt and Meta keys (left and right)
+held on the internal keyboard, and lets them go when that key or the physical
+modifier is released: Ctrl+Alt there and F2 on the bar make Ctrl+Alt+F2. You
+don't send those modifiers yourself; ones you do send aren't pressed twice.
+Everything is released on disconnect and revoke.
+
 `waystripd` to client:
 
 | Message | Meaning |
@@ -152,7 +160,9 @@ To waystrip:
 
 `key` is a Linux `KEY_*` name without the prefix, in any case. `action` is `tap`
 (default), `press` or `release`; modifiers go down before the key and up after
-it. A connection's held keys are released when it closes.
+it. Modifiers held on the internal keyboard are added by `waystripd` (see
+`key` under the session protocol). A connection's held keys are released when
+it closes.
 
 A request that succeeds gets no answer. It fails with an `error` while `display`
 is false, for an unknown key and for unknown fields. A line over 1024 bytes

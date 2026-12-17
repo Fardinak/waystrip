@@ -1,9 +1,10 @@
-//! Fn state of the internal keyboard, read while the display is active only.
+//! Fn and modifier state of the internal keyboard, read while the display is
+//! active only.
 //!
-//! The evdev nodes are opened read-only and not grabbed. Only `KEY_FN` is
-//! looked at; no other key is kept, logged or forwarded.
+//! The evdev nodes are opened read-only and not grabbed. Only `KEY_FN` and
+//! [`MODIFIERS`] are looked at; no other key is kept, logged or forwarded.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::mem::size_of;
@@ -12,6 +13,7 @@ use std::os::unix::fs::OpenOptionsExt;
 
 use crate::devices::{read_trimmed, Paths};
 use crate::kernel::{Kernel, KEY_FN};
+use crate::machine::MODIFIERS;
 
 const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
@@ -62,6 +64,19 @@ struct Keyboard {
     name: String,
     file: File,
     pressed: bool,
+    modifiers: BTreeSet<u16>,
+}
+
+impl Keyboard {
+    /// Ask the kernel, after opening and after dropped events.
+    fn query(&mut self, kernel: &dyn Kernel) {
+        let fd = self.file.as_fd();
+        self.pressed = kernel.key_down(fd, KEY_FN).unwrap_or(false);
+        self.modifiers = MODIFIERS
+            .into_iter()
+            .filter(|&code| kernel.key_down(fd, code).unwrap_or(false))
+            .collect();
+    }
 }
 
 #[derive(Default)]
@@ -78,6 +93,14 @@ impl FnWatch {
 
     pub fn pressed(&self) -> bool {
         self.keyboards.values().any(|k| k.pressed)
+    }
+
+    /// [`MODIFIERS`] held on any watched keyboard.
+    pub fn modifiers(&self) -> BTreeSet<u16> {
+        self.keyboards
+            .values()
+            .flat_map(|k| k.modifiers.iter().copied())
+            .collect()
     }
 
     /// Start watching, or pick up hotplugged keyboards. Returns the new
@@ -100,18 +123,17 @@ impl FnWatch {
                     continue;
                 }
             };
-            let pressed = kernel.key_down(file.as_fd(), KEY_FN).unwrap_or(false);
             let id = self.next;
             self.next += 1;
             added.push((id, file.as_raw_fd()));
-            self.keyboards.insert(
-                id,
-                Keyboard {
-                    name,
-                    file,
-                    pressed,
-                },
-            );
+            let mut keyboard = Keyboard {
+                name,
+                file,
+                pressed: false,
+                modifiers: BTreeSet::new(),
+            };
+            keyboard.query(kernel);
+            self.keyboards.insert(id, keyboard);
         }
         added
     }
@@ -138,10 +160,14 @@ impl FnWatch {
                             unsafe { std::ptr::read_unaligned(chunk.as_ptr().cast()) };
                         if ev.type_ == EV_KEY && ev.code == KEY_FN {
                             keyboard.pressed = ev.value != 0;
+                        } else if ev.type_ == EV_KEY && MODIFIERS.contains(&ev.code) {
+                            if ev.value != 0 {
+                                keyboard.modifiers.insert(ev.code);
+                            } else {
+                                keyboard.modifiers.remove(&ev.code);
+                            }
                         } else if ev.type_ == EV_SYN && ev.code == SYN_DROPPED {
-                            keyboard.pressed = kernel
-                                .key_down(keyboard.file.as_fd(), KEY_FN)
-                                .unwrap_or(false);
+                            keyboard.query(kernel);
                         }
                     }
                     continue;
