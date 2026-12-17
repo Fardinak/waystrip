@@ -22,10 +22,20 @@ ShellRoot {
             anchors.leftMargin: 8
             anchors.rightMargin: 8
 
+            // Only on Macs without a physical Esc key.
+            Key {
+                id: esc
+                visible: Strip.needsEsc
+                name: "ESC"
+                label: "esc"
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                width: visible ? 136 : 0
+            }
+
             // Normal row: status on the left, system controls on the right.
             RowLayout {
                 visible: !Strip.fn
-                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom }
+                anchors { left: esc.right; leftMargin: esc.visible ? 8 : 0; right: parent.right; top: parent.top; bottom: parent.bottom }
                 spacing: 18
 
                 Status { Layout.fillWidth: true; Layout.fillHeight: true }
@@ -53,7 +63,7 @@ ShellRoot {
             // Fn row: F1-F12 share the row evenly.
             RowLayout {
                 visible: Strip.fn
-                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom }
+                anchors { left: esc.right; leftMargin: esc.visible ? 8 : 0; right: parent.right; top: parent.top; bottom: parent.bottom }
                 spacing: 8
 
                 Repeater {

@@ -5,6 +5,7 @@ pragma Singleton
 //
 //   Strip.fn                       true while Fn is held
 //   Strip.display                  true while the Touch Bar shows our surface
+//   Strip.needsEsc                 true if the keyboard has no physical Esc key
 //   Strip.key("F1")                tap a key (Linux KEY_* name without KEY_)
 //   Strip.key("C", ["LEFTCTRL"])   with modifiers
 //   Strip.press("VOLUMEUP")        hold until Strip.release("VOLUMEUP")
@@ -21,6 +22,7 @@ Singleton {
 
     property bool fn: false
     property bool display: false
+    property bool needsEsc: false
     readonly property bool connected: socket.connected
 
     function key(name, modifiers) { send("tap", name, modifiers) }
@@ -54,6 +56,7 @@ Singleton {
                 if (message.type === "state") {
                     root.fn = message.fn
                     root.display = message.display
+                    root.needsEsc = message.needsEsc ?? false
                 } else if (message.type === "error") {
                     console.warn("waystrip:", message.message)
                 }

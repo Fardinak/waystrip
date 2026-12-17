@@ -104,6 +104,8 @@ pub struct State {
     panel: Option<Panel>,
     touch: Option<(TouchDevice, RegistrationToken)>,
     fn_pressed: bool,
+    /// The keyboard has no physical Esc key.
+    needs_esc: bool,
     /// `Devices` received and neither revoked nor released since.
     granted: bool,
     device_failures: u32,
@@ -191,6 +193,7 @@ impl State {
             panel: None,
             touch: None,
             fn_pressed: false,
+            needs_esc: crate::machine::needs_esc(),
             granted: false,
             device_failures: 0,
             suspended: suspended(),
@@ -675,7 +678,7 @@ impl State {
                     token,
                 },
             );
-            let line = control::state_line(self.fn_pressed, self.display_active());
+            let line = control::state_line(self.fn_pressed, self.display_active(), self.needs_esc);
             self.control_write(id, &line);
         }
     }
@@ -759,7 +762,7 @@ impl State {
     }
 
     fn broadcast_state(&mut self) {
-        let line = control::state_line(self.fn_pressed, self.display_active());
+        let line = control::state_line(self.fn_pressed, self.display_active(), self.needs_esc);
         let ids: Vec<u64> = self.control.keys().copied().collect();
         for id in ids {
             self.control_write(id, &line);

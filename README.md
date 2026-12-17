@@ -132,6 +132,7 @@ ShellRoot {
 |---|---|
 | `fn` | `true` while Fn is held |
 | `display` | `true` while the Touch Bar shows the shell |
+| `needsEsc` | `true` if the keyboard has no physical Esc key (the 2018 and 2019 models, `MacBookPro15,*`), so the bar should offer one |
 | `connected` | `true` while connected to `waystrip` |
 | `key(name, modifiers)` | Tap a key. `name` is a Linux `KEY_*` name without the prefix (`F1`, `ESC`, `VOLUMEUP`, `C`); `modifiers` is an optional list such as `["LEFTCTRL"]` |
 | `press(name, modifiers)`, `release(name, modifiers)` | Hold a key and let it go. Held keys are released if the shell exits |
@@ -140,13 +141,11 @@ ShellRoot {
 To start from the default bar instead, copy the whole directory:
 `cp -r /usr/share/waystrip/touchbar ~/.config/quickshell/touchbar`.
 
-The default bar has no Esc key. The 2018 and 2019 models with an identifier
-starting with `MacBookPro15,` have no physical one either; to add it there, put
-this before the first `RowLayout` in your copy of `shell.qml`, and in both
-`RowLayout`s change `left: parent.left` to `left: esc.right; leftMargin: 8`:
+The default bar shows an Esc key only where `Strip.needsEsc` is true. To do the
+same in your own bar:
 
 ```qml
-Key { id: esc; name: "ESC"; label: "esc"; width: 136; height: parent.height }
+Key { visible: Strip.needsEsc; name: "ESC"; label: "esc" }
 ```
 
 Keys go to the focused window of your desktop, as if typed on the keyboard.

@@ -416,9 +416,10 @@ fn without_a_surface_nothing_is_acquired_and_keys_are_refused() {
     let mut control = h.control();
     let mut line = String::new();
     control.read_line(&mut line).unwrap();
-    assert_eq!(
-        line,
-        "{\"type\":\"state\",\"fn\":false,\"display\":false}\n"
+    // `needsEsc` follows the machine running the test.
+    assert!(
+        line.starts_with("{\"type\":\"state\",\"fn\":false,\"display\":false,\"needsEsc\":"),
+        "{line}"
     );
     control
         .get_mut()

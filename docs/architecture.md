@@ -161,7 +161,7 @@ closes the connection, and at most 16 connections are accepted.
 From waystrip, on connect and on every change:
 
 ```json
-{"type":"state","fn":false,"display":true}
+{"type":"state","fn":false,"display":true,"needsEsc":false}
 {"type":"error","message":"unknown key \"F99\""}
 ```
 

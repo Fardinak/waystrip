@@ -12,6 +12,7 @@ mod compositor;
 mod config;
 mod control;
 mod keys;
+mod machine;
 mod panel;
 mod rotate;
 mod session;

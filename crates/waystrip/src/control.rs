@@ -126,8 +126,10 @@ pub fn handle_line(line: &str, held: &mut Held, display: bool) -> Result<Vec<Eff
     Ok(effects)
 }
 
-pub fn state_line(fn_pressed: bool, display: bool) -> String {
-    format!("{{\"type\":\"state\",\"fn\":{fn_pressed},\"display\":{display}}}\n")
+pub fn state_line(fn_pressed: bool, display: bool, needs_esc: bool) -> String {
+    format!(
+        "{{\"type\":\"state\",\"fn\":{fn_pressed},\"display\":{display},\"needsEsc\":{needs_esc}}}\n"
+    )
 }
 
 pub fn error_line(message: &str) -> String {
@@ -259,8 +261,8 @@ mod tests {
     #[test]
     fn messages() {
         assert_eq!(
-            state_line(true, false),
-            "{\"type\":\"state\",\"fn\":true,\"display\":false}\n"
+            state_line(true, false, true),
+            "{\"type\":\"state\",\"fn\":true,\"display\":false,\"needsEsc\":true}\n"
         );
         let error: serde_json::Value = serde_json::from_str(&error_line("x \"y\"")).unwrap();
         assert_eq!(error["message"], "x \"y\"");
