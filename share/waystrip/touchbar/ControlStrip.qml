@@ -40,6 +40,11 @@ Item {
     function close() { expanded = false; idle.stop() }
     function poke() { if (expanded && idleTimeout > 0) idle.restart() }
 
+    function hideSliderNow() {
+        sliding = false
+        hideSlider.stop()
+    }
+
     function showSlider(level) {
         current = level
         level.refresh()
@@ -154,6 +159,24 @@ Item {
         active: strip.sliding
         onMoved: v => strip.current?.set(v)
         onReleased: hideSlider.restart()
+    }
+
+    // While the slider waits to hide, a tap anywhere else on the bar closes it
+    // (and does nothing else). It covers the whole window, above everything;
+    // presses on the slider itself are passed on to it.
+    MouseArea {
+        parent: strip.Window.window?.contentItem ?? strip
+        anchors.fill: parent
+        z: 10000
+        enabled: strip.sliderShown && !strip.sliding && !slider.touched
+        onPressed: mouse => {
+            const p = mapToItem(slider, mouse.x, mouse.y)
+            if (slider.contains(p)) {
+                mouse.accepted = false
+                return
+            }
+            strip.hideSliderNow()
+        }
     }
 
     // Expanded: every key, spread over the row.

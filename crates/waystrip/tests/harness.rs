@@ -493,6 +493,7 @@ const PLAYPAUSE_X: i32 = 2008 - 8 - 52 - 107;
 const CHEVRON_X: i32 = 2008 - 8 - 4 * 107 - 73 / 2;
 const OPEN_VOLUMEUP_X: i32 = 2008 - 8 - 52;
 const OPEN_CLOSE_X: i32 = 8 + 40;
+const BRIGHTNESS_X: i32 = 2008 - 8 - 52 - 3 * 107;
 fn f_key_x(n: i32) -> i32 {
     let left = 8;
     let width = (2008 - 8 - left - 11 * 8) as f64 / 12.0;
@@ -583,6 +584,45 @@ fn default_shell_renders_and_sends_keys() {
     h.touch_down(0, OPEN_CLOSE_X, 30);
     h.touch_up(0);
     h.quiet(Duration::from_millis(700));
+}
+
+/// Tapping the brightness key shows its slider; a tap anywhere else on the bar
+/// closes it and does nothing more. (It doesn't touch the slider itself: that
+/// would change the machine's real brightness through logind.)
+#[test]
+#[ignore = "runs /usr/bin/quickshell"]
+fn slider_closes_on_a_tap_outside() {
+    let Some(mut h) = quickshell_harness() else {
+        return;
+    };
+    std::thread::sleep(Duration::from_millis(500));
+    // The clock and battery may change meanwhile.
+    let differing = |a: &[u32], b: &[u32]| {
+        (0..a.len())
+            .filter(|&i| i % WIDTH >= 340 && a[i] != b[i])
+            .count()
+    };
+    let normal = h.frame();
+
+    h.touch_down(0, BRIGHTNESS_X, 30);
+    h.touch_up(0);
+    std::thread::sleep(Duration::from_millis(600));
+    let (_, shown) = h.screenshot("touchbar-slider.png");
+    assert!(
+        differing(&normal, &shown) > 0,
+        "the brightness key showed no slider"
+    );
+
+    h.touch_down(0, 200, 30);
+    h.touch_up(0);
+    std::thread::sleep(Duration::from_millis(600));
+    let closed = h.frame();
+    let left = differing(&normal, &closed);
+    if left > 0 {
+        h.screenshot("touchbar-slider-not-closed.png");
+        panic!("{left} pixels differ: the slider is still up");
+    }
+    h.quiet(Duration::from_millis(300));
 }
 
 #[test]
