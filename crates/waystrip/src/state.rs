@@ -33,7 +33,7 @@ use waystrip_proto::{ClientMsg, ServerMsg};
 use crate::compositor::{FRAME, IDLE_FRAME};
 use crate::config::{self, Dirs, ShellChoice};
 use crate::control::{self, Effect, Held, LineBuffer};
-use crate::panel::Panel;
+use crate::panel::{Flush, Panel, SLOW_FLUSH};
 use crate::rotate::Rect;
 use crate::session::{self, Incoming, Retry};
 use crate::shell::{self, Backoff, Environment, Running};
@@ -47,6 +47,13 @@ const MAX_CONTROL_CONNS: usize = 16;
 /// How long after losing the devices `waystripd`'s `Revoked` may take to arrive
 /// before we conclude that they failed on their own.
 const REVOKE_LAG: Duration = Duration::from_secs(1);
+/// This many slow flushes in a row: the Touch Bar no longer takes updates
+/// (appletbdrm logs `Failed to send message (-110)` for each) and needs a reset.
+const WEDGED_AFTER: u32 = 3;
+/// After a reset, how long the firmware keys show before we ask for the
+/// display again; doubled for every reset within `RESET_MEMORY`.
+const RESET_DELAY: Duration = Duration::from_secs(2);
+const RESET_MEMORY: Duration = Duration::from_secs(300);
 
 pub struct ClientState {
     pub compositor: CompositorClientState,
@@ -100,6 +107,14 @@ pub struct State {
     frame_timer: Option<RegistrationToken>,
     last_frame: Instant,
     present_all: bool,
+    /// Full-panel repaints still to send after a lost flush.
+    repaints: u8,
+    /// Slow flushes in a row.
+    slow_flushes: u32,
+    /// Resets of a stuck display: how many in a row, and when the last was.
+    resets: (u32, Option<Instant>),
+    /// Calls to `schedule_frame` (mostly commits) since the last frame.
+    frame_requests: u32,
 
     panel: Option<Panel>,
     touch: Option<(TouchDevice, RegistrationToken)>,
@@ -190,6 +205,10 @@ impl State {
             frame_timer: None,
             last_frame: Instant::now(),
             present_all: false,
+            repaints: 0,
+            slow_flushes: 0,
+            resets: (0, None),
+            frame_requests: 0,
             panel: None,
             touch: None,
             fn_pressed: false,
@@ -231,6 +250,7 @@ impl State {
     /// Arms the frame timer, paced to one tick per frame interval. Only
     /// commits (and device changes) call this, so an idle shell costs nothing.
     pub fn schedule_frame(&mut self) {
+        self.frame_requests += 1;
         if self.frame_timer.is_some() {
             return;
         }
@@ -257,30 +277,103 @@ impl State {
         self.schedule_frame();
     }
 
-    fn draw(&mut self) -> anyhow::Result<()> {
+    fn draw(&mut self) -> anyhow::Result<Option<Flush>> {
+        let requests = std::mem::take(&mut self.frame_requests);
         if self.panel.is_none() {
-            return Ok(());
+            return Ok(None);
         }
         let mut damage = self.render()?;
-        if std::mem::take(&mut self.present_all) {
+        let damaged = damage.len();
+        if std::mem::take(&mut self.present_all) || self.repaints > 0 {
+            self.repaints = self.repaints.saturating_sub(1);
             let (w, h) = self.output_size();
             damage = vec![Rect::new(0, 0, w as usize, h as usize)];
+        }
+        if !damage.is_empty() {
+            tracing::debug!(
+                "frame: {requests} request(s) since the last, {damaged} damaged rect(s){}",
+                if damage.len() == damaged {
+                    ""
+                } else {
+                    ", full repaint"
+                }
+            );
         }
         let (pixels, stride) = crate::compositor::pixels(&self.frame);
         match &mut self.panel {
             Some(panel) if !damage.is_empty() => panel.present(pixels, stride, &damage),
-            _ => Ok(()),
+            _ => Ok(None),
         }
     }
 
     fn tick(&mut self) {
         self.last_frame = Instant::now();
-        if let Err(error) = self.draw() {
-            tracing::info!("display lost: {error:#}");
-            self.devices_failed();
+        match self.draw() {
+            Ok(Some(flush)) => self.flushed(flush),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::info!("display lost: {error:#}");
+                self.devices_failed();
+            }
+        }
+        if self.repaints > 0 {
+            self.schedule_frame();
         }
         self.send_frame_callbacks();
         self.refresh_surfaces();
+    }
+
+    /// Judges a flush by its duration, the only sign of a lost update we get
+    /// (see `panel`). A lost update leaves stale pixels on the panel, so we
+    /// repaint all of it; when nothing gets through any more, the device is
+    /// stuck and only a mode switch by `waystripd` revives it.
+    fn flushed(&mut self, flush: Flush) {
+        if flush.elapsed < SLOW_FLUSH {
+            if self.slow_flushes > 0 {
+                tracing::info!(
+                    "panel flushes are fast again ({} ms)",
+                    flush.elapsed.as_millis()
+                );
+            }
+            self.slow_flushes = 0;
+            return;
+        }
+        self.slow_flushes += 1;
+        tracing::warn!(
+            "panel flush took {} ms ({} clip(s){}, {} px), so the Touch Bar likely missed it; \
+             {} slow in a row (appletbdrm errors are in `journalctl -k`)",
+            flush.elapsed.as_millis(),
+            flush.clips,
+            if flush.merged > 0 {
+                format!(" merged from {}", flush.merged)
+            } else {
+                String::new()
+            },
+            flush.pixels,
+            self.slow_flushes,
+        );
+        if self.slow_flushes < WEDGED_AFTER {
+            // Two: the device's late answer to the lost flush may be taken
+            // for the answer to the next one.
+            self.repaints = 2;
+            return;
+        }
+        self.slow_flushes = 0;
+        self.repaints = 0;
+        let (count, last) = self.resets;
+        let count = match last {
+            Some(at) if at.elapsed() < RESET_MEMORY => count + 1,
+            _ => 1,
+        };
+        self.resets = (count, Some(Instant::now()));
+        let delay = RESET_DELAY * (1 << (count - 1).min(5));
+        tracing::error!(
+            "the Touch Bar stopped taking updates; resetting it (reset {count} in a row), \
+             display back in {} s",
+            delay.as_secs()
+        );
+        self.release();
+        self.acquire_in(delay);
     }
 
     fn set_output_size(&mut self, size: (usize, usize)) {
@@ -353,6 +446,8 @@ impl State {
         }
         tracing::info!("display active");
         self.present_all = true;
+        self.slow_flushes = 0;
+        self.repaints = 0;
         self.broadcast_state();
         self.schedule_frame_now();
     }
@@ -442,6 +537,10 @@ impl State {
                 TouchEvent::Down { slot, x, y } => {
                     let location = (x, y).into();
                     let focus = self.surface_under(location);
+                    tracing::debug!(
+                        "touch: down slot {slot} at {x:.1},{y:.1}{}",
+                        if focus.is_some() { "" } else { " (no surface)" }
+                    );
                     let serial = SERIAL_COUNTER.next_serial();
                     touch.down(
                         self,
@@ -455,6 +554,7 @@ impl State {
                     );
                 }
                 TouchEvent::Motion { slot, x, y } => {
+                    tracing::trace!("touch: motion slot {slot} to {x:.1},{y:.1}");
                     let event = MotionEvent {
                         slot: TouchSlot::from(Some(slot)),
                         location: (x, y).into(),
@@ -463,6 +563,7 @@ impl State {
                     touch.motion(self, None, &event);
                 }
                 TouchEvent::Up { slot } => {
+                    tracing::debug!("touch: up slot {slot}");
                     let serial = SERIAL_COUNTER.next_serial();
                     touch.up(
                         self,

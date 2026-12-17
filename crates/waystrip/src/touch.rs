@@ -142,6 +142,12 @@ impl MtParser {
                 (false, Some(_)) => out.push(TouchEvent::Up { slot }),
                 (true, None) => out.push(TouchEvent::Down { slot, x, y }),
                 (true, Some(old)) if old.id != now.id => {
+                    tracing::debug!(
+                        "touch: slot {slot} changed contact {} -> {} without a lift; \
+                         ending the touch and starting a new one",
+                        old.id,
+                        now.id
+                    );
                     out.push(TouchEvent::Up { slot });
                     out.push(TouchEvent::Down { slot, x, y });
                 }

@@ -240,6 +240,26 @@ services are running, that `graphical-session.target` is active
 the active one on `seat0` (`loginctl`) and of type `wayland`, `x11` or `mir`
 (`loginctl show-session <id> -p Type`).
 
+**The bar freezes, or leaves stale pixels behind.** The Touch Bar sometimes
+stops answering the updates `appletbdrm` sends it (`journalctl -k | grep
+appletbdrm` shows `Failed to read response (-110)`, then `Failed to send
+message (-110)` once a second). The driver still reports success, so
+`waystrip` judges a flush by its duration: after one that took a second it
+repaints the whole panel, and after three in a row it hands the bar to
+`waystripd` for a reset (the firmware keys show for a few seconds). Both are
+logged as warnings. The driver provokes it with any update whose USB request
+is a whole number of 512-byte packets; `waystrip` adds a row of pixels to such
+updates, so this should no longer happen. To log every flush and touch, and to
+try other update shapes:
+
+```sh
+systemctl --user set-environment RUST_LOG=info,waystrip=debug
+systemctl --user set-environment WAYSTRIP_CLIPS=bands   # or full; default damage
+systemctl --user restart waystrip.service
+journalctl --user -u waystrip.service -o short-precise -f
+systemctl --user unset-environment RUST_LOG WAYSTRIP_CLIPS  # back to normal
+```
+
 ## Development
 
 ```sh
