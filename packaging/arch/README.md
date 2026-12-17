@@ -7,7 +7,7 @@ dependencies in `Cargo.lock` must already be in the cargo cache
 
 ```sh
 makepkg -Cfs
-sudo pacman -U ./waystrip-0.5.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./waystrip-0.6.0-1-x86_64.pkg.tar.zst
 sudo systemctl enable --now waystripd.service
 systemctl --user enable --now waystrip.service
 ```
@@ -25,7 +25,7 @@ the firmware keys until the new ones run:
 ```sh
 systemctl --user disable --now qdfr-wl.service
 sudo systemctl disable --now qdfrd.service
-sudo pacman -U ./waystrip-0.5.0-1-x86_64.pkg.tar.zst   # agree to remove quickshell-dfr
+sudo pacman -U ./waystrip-0.6.0-1-x86_64.pkg.tar.zst   # agree to remove quickshell-dfr
 sudo systemctl enable --now waystripd.service
 systemctl --user daemon-reload
 systemctl --user enable --now waystrip.service

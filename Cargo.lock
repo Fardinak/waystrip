@@ -1099,7 +1099,7 @@ dependencies = [
 
 [[package]]
 name = "waystrip"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "calloop",
@@ -1119,7 +1119,7 @@ dependencies = [
 
 [[package]]
 name = "waystrip-proto"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "nix 0.29.0",
@@ -1129,7 +1129,7 @@ dependencies = [
 
 [[package]]
 name = "waystripd"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "libc",

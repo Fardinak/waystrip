@@ -27,7 +27,7 @@
 - `share/waystrip/touchbar/`: default shell (a control strip with brightness,
   keyboard backlight and volume sliders, or every key in groups), its parts
   (`components/`, `services/`, `modules/`) and the `Strip.qml` helper.
-- Packaging: Arch `PKGBUILD` (0.5.0) with units, udev rule and install script.
+- Packaging: Arch `PKGBUILD` (0.6.0) with units, udev rule and install script.
 
 Unit and integration tests pass without hardware (`cargo test`); the tests that
 run a real Quickshell are `#[ignore]`d by default.
