@@ -6,7 +6,9 @@
 //! - `WAYSTRIP_WAYLAND_DISPLAY`: our socket name instead of `waystrip-0`
 //! - `WAYSTRIP_DATA_DIR`: instead of `/usr/share/waystrip` (the default shell)
 //! - `WAYSTRIP_FAKE_DEVICES=1`: test mode, see `tests/harness.rs`
-//! - `RUST_LOG`: log filter, default `info`
+//! - `WAYSTRIP_CLIPS`: what a panel flush sends: `damage` (default), `bands` or `full`;
+//!   see `panel.rs`
+//! - `RUST_LOG`: log filter, default `info`; `waystrip::panel=debug` logs every flush
 
 mod compositor;
 mod config;
