@@ -1,0 +1,71 @@
+# Maintainer: waystrip contributors
+
+pkgname=waystrip
+pkgver=0.5.0
+pkgrel=1
+pkgdesc='Touch Bar for T2 Macs drawn by Quickshell through a small Wayland compositor'
+arch=('x86_64')
+url='https://github.com/Fardinak/waystrip'
+license=('MIT')
+depends=('glibc' 'libgcc' 'libxkbcommon' 'pixman' 'quickshell' 'systemd-libs')
+makedepends=('cargo')
+conflicts=('quickshell-dfr' 'tiny-dfr')
+replaces=('quickshell-dfr')
+options=('!lto')
+install=waystrip.install
+source=()
+sha256sums=()
+
+_source_root="$(realpath "$startdir/../..")"
+
+prepare() {
+  rm -rf "$srcdir/source"
+  install -d "$srcdir/source"
+  cp -a \
+    "$_source_root/Cargo.toml" "$_source_root/Cargo.lock" "$_source_root/crates" \
+    "$_source_root/etc" "$_source_root/share" "$_source_root/scripts" "$_source_root/docs" \
+    "$_source_root/README.md" "$_source_root/LICENSE" \
+    "$srcdir/source/"
+}
+
+build() {
+  CARGO_TARGET_DIR="$srcdir/target" \
+    cargo build \
+      --manifest-path "$srcdir/source/Cargo.toml" \
+      --release \
+      --locked \
+      --offline
+}
+
+check() {
+  CARGO_TARGET_DIR="$srcdir/target" \
+    cargo test \
+      --manifest-path "$srcdir/source/Cargo.toml" \
+      --release \
+      --locked \
+      --offline
+}
+
+package() {
+  local src="$srcdir/source"
+
+  install -Dm755 "$srcdir/target/release/waystripd" "$pkgdir/usr/bin/waystripd"
+  install -Dm755 "$srcdir/target/release/waystrip" "$pkgdir/usr/bin/waystrip"
+  install -Dm755 "$src/scripts/waystrip-touchbar-mode" "$pkgdir/usr/lib/waystrip/waystrip-touchbar-mode"
+
+  install -Dm644 "$src/etc/systemd/system/waystripd.service" \
+    "$pkgdir/usr/lib/systemd/system/waystripd.service"
+  install -Dm644 "$src/etc/systemd/user/waystrip.service" \
+    "$pkgdir/usr/lib/systemd/user/waystrip.service"
+  install -Dm644 "$src/etc/udev/rules.d/99-waystrip.rules" \
+    "$pkgdir/usr/lib/udev/rules.d/99-waystrip.rules"
+
+  install -d "$pkgdir/usr/share/waystrip"
+  cp -r --no-preserve=ownership,mode "$src/share/waystrip/touchbar" "$pkgdir/usr/share/waystrip/"
+  find "$pkgdir/usr/share/waystrip" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/share/waystrip" -type f -exec chmod 644 {} +
+
+  install -Dm644 "$src/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$src/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 "$src/docs/architecture.md" "$pkgdir/usr/share/doc/$pkgname/architecture.md"
+}

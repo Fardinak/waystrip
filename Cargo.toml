@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/waystrip-proto", "crates/waystripd", "crates/waystrip"]
+resolver = "2"
