@@ -1,6 +1,26 @@
-# Waystrip
+<h1 align="center">Waystrip</h1>
 
-Draws the Touch Bar of T2 MacBook Pros with [Quickshell](https://quickshell.org).
+<p align="center">
+  <b>A Touch Bar for T2 MacBook Pros, written in QML with <a href="https://quickshell.org">Quickshell</a>.</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/control-strip.png" alt="The default bar: date, battery and the control strip" width="100%">
+  <br>
+  <sub>The default bar: date and battery, with a macOS-style control strip</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/function-row.png" alt="The function row, F1 to F12, shown while Fn is held" width="100%">
+  <br>
+  <sub>Hold Fn for F1–F12</sub>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Fardinak/waystrip/releases/latest"><img src="https://img.shields.io/github/v/release/Fardinak/waystrip?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Fardinak/waystrip" alt="License"></a>
+</p>
+
 You write the bar in QML, like any other Quickshell panel; it runs in a small
 Wayland compositor that drives the Touch Bar's display directly.
 
