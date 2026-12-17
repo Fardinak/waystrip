@@ -326,7 +326,7 @@ impl Daemon {
             CHILD => self.child_ready(id),
             FN => {
                 self.fn_watch.read(id, self.kernel.as_ref());
-                self.queue.push_back(Event::Fn(self.fn_watch.pressed()));
+                self.keyboard_state();
             }
             _ => match token {
                 LISTENER => self.accept(now),
@@ -454,7 +454,13 @@ impl Daemon {
                 eprintln!("epoll: {e}");
             }
         }
+        self.keyboard_state();
+    }
+
+    fn keyboard_state(&mut self) {
         self.queue.push_back(Event::Fn(self.fn_watch.pressed()));
+        self.queue
+            .push_back(Event::Modifiers(self.fn_watch.modifiers()));
     }
 
     fn send(&mut self, client: ClientId, msg: &ServerMsg, fds: &[RawFd]) {

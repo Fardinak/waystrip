@@ -214,6 +214,9 @@ Key { visible: Strip.needsEsc; name: "ESC"; label: "esc" }
 ```
 
 Keys go to the focused window of your desktop, as if typed on the keyboard.
+Modifiers held on the built-in keyboard apply to them, so Ctrl+Alt there and
+F2 on the bar switch to the second console; `modifiers` is only for keys the
+bar adds itself.
 Under the hood `Strip` talks to `waystrip` over the socket in
 `$WAYSTRIP_SOCKET`; the protocol is in
 [docs/architecture.md](docs/architecture.md#qml-control-socket) if you want to
