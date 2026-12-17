@@ -31,6 +31,7 @@ const KEY_F1: u16 = 59;
 const KEY_F12: u16 = 88;
 const KEY_VOLUMEUP: u16 = 115;
 const KEY_PLAYPAUSE: u16 = 164;
+const KEY_PRINT: u16 = 210;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -493,6 +494,8 @@ const PLAYPAUSE_X: i32 = 2008 - 8 - 52 - 107;
 const CHEVRON_X: i32 = 2008 - 8 - 4 * 107 - 73 / 2;
 const OPEN_VOLUMEUP_X: i32 = 2008 - 8 - 52;
 const OPEN_CLOSE_X: i32 = 8 + 40;
+/// After the 80 wide close key and one of the five equal gaps, (1992 - 1242) / 5.
+const OPEN_SCREENSHOT_X: i32 = 8 + 80 + 150 + 52;
 const BRIGHTNESS_X: i32 = 2008 - 8 - 52 - 3 * 107;
 fn f_key_x(n: i32) -> i32 {
     let left = 8;
@@ -581,6 +584,7 @@ fn default_shell_renders_and_sends_keys() {
     let (_, open) = h.screenshot("touchbar-open.png");
     assert_ne!(normal, open, "the chevron did not open the strip");
     h.tap_expect(OPEN_VOLUMEUP_X, KEY_VOLUMEUP);
+    h.tap_expect(OPEN_SCREENSHOT_X, KEY_PRINT);
     h.touch_down(0, OPEN_CLOSE_X, 30);
     h.touch_up(0);
     h.quiet(Duration::from_millis(700));

@@ -197,9 +197,11 @@ Item {
             onTapped: strip.close()
         }
         Spacer {}
-        // KEY_SYSRQ is the Print Screen key; the desktop takes the screenshot.
+        // KEY_PRINT, which keymaps give the same Print keysym as the Print
+        // Screen key; the desktop takes the screenshot. (KEY_SYSRQ itself is
+        // refused: it is also the kernel's magic SysRq key.)
         KeyGroup {
-            keys: [{ name: "SYSRQ", icon: "screenshot" }]
+            keys: [{ name: "PRINT", icon: "screenshot" }]
             onActivity: strip.poke()
         }
         Spacer {}
