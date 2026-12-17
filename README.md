@@ -173,21 +173,29 @@ ShellRoot {
 
 To start from the default bar instead, copy the whole directory:
 `cp -r /usr/share/waystrip/touchbar ~/.config/quickshell/touchbar`.
-Besides `Key.qml` it has parts you can reuse in your own bar:
+Its parts can be reused in your own bar. Import a folder with
+`import qs.components` (and so on) from any file in the directory:
 
 | File | What it is |
 |---|---|
-| `Key.qml` | A key that holds a Linux key while touched |
-| `TapKey.qml` | A key-shaped button that runs QML when tapped (`onTapped`) |
-| `KeyGroup.qml` | Keys joined into one group, from a list of `{ name, icon }` |
-| `LevelSlider.qml` | A slider for any level. It shows `value` (0–1) with `icon`, reports touches through `moved(value)`, and keeps touches from reaching what's under it |
-| `VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
-| `BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
-| `SliderKey.qml`, `ControlStrip.qml` | The control strip and its slide-to-adjust keys |
+| `shell.qml` | The window, and the `layout` switch |
+| `Strip.qml` | The helper singleton above |
+| `components/Key.qml` | A key that holds a Linux key while touched |
+| `components/TapKey.qml` | A key-shaped button that runs QML when tapped (`onTapped`) |
+| `components/KeyGroup.qml` | Keys joined into one group, from a list of `{ name, icon }` |
+| `components/LevelSlider.qml` | A slider for any level. It shows `value` (0–1) with `icon`, reports touches through `moved(value)`, and keeps touches from reaching what's under it |
+| `components/SliderKey.qml` | A key that drives a control strip's slider when you slide on it |
+| `components/Icon.qml` | An icon from `icons/`, by name |
+| `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
+| `services/BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
+| `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with `ControlStrip`, and `FnRow` |
 
 A brightness slider of your own, for example:
 
 ```qml
+import qs.components
+import qs.services
+
 BacklightLevel { id: screen; minimum: 0.01 }
 
 LevelSlider {

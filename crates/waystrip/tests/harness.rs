@@ -487,7 +487,7 @@ fn quickshell_harness() -> Option<Harness> {
 }
 
 /// Centres of keys in the default shell (see share/waystrip/touchbar/shell.qml
-/// and ControlStrip.qml). Closed, the strip ends with the chevron, brightness,
+/// and modules/ControlStrip.qml). Closed, the strip ends with the chevron, brightness,
 /// keyboard backlight, play/pause and volume keys, 104 wide and 3 apart; open,
 /// it ends with volume up.
 const PLAYPAUSE_X: i32 = 2008 - 8 - 52 - 107;

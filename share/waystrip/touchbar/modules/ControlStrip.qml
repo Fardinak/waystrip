@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import qs.components
+import qs.services
 
 // Like the macOS Control Strip: a few keys that open into every key, sliding
 // over the whole row. Press and slide on the brightness, keyboard backlight

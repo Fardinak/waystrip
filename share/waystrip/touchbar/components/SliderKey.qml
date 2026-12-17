@@ -1,6 +1,6 @@
 import QtQuick
 
-// A key for a level (see VolumeLevel, BacklightLevel). Press and slide
+// A key for a level (see services/). Press and slide
 // sideways to change it with `host`'s slider; what a tap does is up to
 // onTapped.
 TapKey {

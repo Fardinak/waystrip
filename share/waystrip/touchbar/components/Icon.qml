@@ -7,6 +7,6 @@ Image {
 
     width: size; height: size
     sourceSize: Qt.size(size, size)
-    source: name ? Qt.resolvedUrl("icons/" + name + ".svg") : ""
+    source: name ? Qt.resolvedUrl("../icons/" + name + ".svg") : ""
     smooth: true
 }

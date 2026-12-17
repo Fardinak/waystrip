@@ -1,4 +1,5 @@
 import QtQuick
+import qs
 
 // One Touch Bar key. It presses `name` while touched and releases it when the
 // finger lifts or slides off, like a real key, so held volume and brightness
@@ -45,7 +46,7 @@ Item {
         anchors.centerIn: parent
         width: 36; height: 36
         sourceSize: Qt.size(width, height)
-        source: key.icon ? Qt.resolvedUrl("icons/" + key.icon + ".svg") : ""
+        source: key.icon ? Qt.resolvedUrl("../icons/" + key.icon + ".svg") : ""
         smooth: true
     }
 
