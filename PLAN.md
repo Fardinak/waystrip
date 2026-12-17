@@ -32,8 +32,9 @@ run a real Quickshell are `#[ignore]`d by default.
 
 ## Verified on hardware
 
-MacBookPro16,2, Linux 7.3.8, 2026-12-17, by reading the USB configuration,
-driver binding and service state (nobody looked at the panel):
+MacBookPro16,2, Linux 7.3.8, 2026-12-17. The fallback timings were measured
+from the USB configuration, driver binding and service state; the rest was
+checked by using the bar.
 
 - [x] Modeset and handover: devices reach `waystrip` through `waystripd`, card
       active at 60x2008.
@@ -45,25 +46,27 @@ driver binding and service state (nobody looked at the panel):
 - [x] SIGSTOP Quickshell: killed and replaced without leaving display mode.
 - [x] 10 stop/start cycles of `waystrip`, and stopping `waystripd`: every switch
       succeeded at the first attempt, `hid-appletb-kbd` bound each time.
+- [x] Panel orientation, scale and appearance (colours, text, no tearing).
+- [x] Real touch: taps, drags, multitouch, coordinates match what is drawn.
+- [x] Keys sent from QML reach the focused desktop window; held keys are
+      released when the shell exits.
+- [x] Fn shows the function keys / changes `Strip.fn` as expected.
+- [x] TTY switching away and back: the mode changes both ways and the keys work
+      on the TTY.
+- [x] Saving a bar reloads it in place on the panel.
+- [x] Logout and login, and switching users.
+- [x] Upgrade from quickshell-dfr: no leftover rule forces configuration 2 at boot.
 
 ## To verify on hardware
 
-- [ ] Panel orientation, scale and appearance (colours, text, no tearing).
-- [ ] Real touch: taps, drags, multitouch, coordinates match what is drawn.
-- [ ] Keys sent from QML reach the focused desktop window; held keys are
-      released when the shell exits.
-- [ ] Fn shows the function keys / changes `Strip.fn` as expected.
-- [ ] TTY switching away and back: the mode changes both ways (seen in the
-      journal); still to confirm that the keys work on the TTY.
-- [ ] Saving a bar reloads it in place on the panel.
 - [ ] Suspend and resume.
 - [ ] Reboot: firmware keys until login, bar after login, firmware keys at the
       login screen and after shutdown starts.
-- [ ] Logout and login, and switching users.
-- [ ] Upgrade from quickshell-dfr: no leftover rule forces configuration 2 at boot.
 
 ## Could follow
 
+- A tidier look for QML load errors: a broken `touchbar.qml` shows
+  Quickshell's error message on the panel. It works, but it is not pretty.
 - Idle dimming from QML (`Strip.backlight("dim")` after a timeout).
 - dmabuf/GPU clients, so Qt can use a hardware scene graph backend.
 - Forwarding the desktop's toplevels (`ext-foreign-toplevel-list`) into the
