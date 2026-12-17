@@ -75,6 +75,39 @@ sudo systemctl disable --now waystripd.service
 sudo pacman -R waystrip
 ```
 
+## The default bar
+
+The date and battery on the left, and a control strip on the right, like the
+one on macOS:
+
+![The control strip, closed](docs/images/control-strip.png)
+
+- `‹` opens the strip over the whole row, with every key: a screenshot key
+  (Print Screen; your desktop takes the screenshot), screen brightness,
+  keyboard backlight, media and volume. `✕` closes it, and so do 10 seconds
+  without a key press.
+
+  ![The control strip, open](docs/images/control-strip-open.png)
+
+- The brightness, keyboard backlight and volume keys each have a slider. Press
+  one and slide sideways to change the level from where it is: sliding to the
+  right edge of the bar gives the maximum, to the slider's left end the
+  minimum. Tap brightness or keyboard backlight to just show their slider;
+  tap volume to mute. The slider stays up for 2 seconds after you let go, and
+  you can touch it directly to keep adjusting.
+
+  ![The screen brightness slider](docs/images/control-strip-slider.png)
+
+Brightness is set through logind (`SetBrightness` on your session), so it needs
+no root or udev rules. Volume is the default PipeWire output.
+
+The previous layout, every key in groups, is still there: set `layout` to
+`"keys"` at the top of `shell.qml`.
+
+![The keys layout](docs/images/keys.png)
+
+Holding Fn shows F1–F12 in either layout.
+
 ## Writing your own bar
 
 Put a Quickshell config at `~/.config/waystrip/touchbar.qml` and copy the helper
@@ -140,6 +173,38 @@ ShellRoot {
 
 To start from the default bar instead, copy the whole directory:
 `cp -r /usr/share/waystrip/touchbar ~/.config/quickshell/touchbar`.
+Its parts can be reused in your own bar. Import a folder with
+`import qs.components` (and so on) from any file in the directory:
+
+| File | What it is |
+|---|---|
+| `shell.qml` | The window, and the `layout` switch |
+| `Strip.qml` | The helper singleton above |
+| `components/Key.qml` | A key that holds a Linux key while touched |
+| `components/TapKey.qml` | A key-shaped button that runs QML when tapped (`onTapped`) |
+| `components/KeyGroup.qml` | Keys joined into one group, from a list of `{ name, icon }` |
+| `components/LevelSlider.qml` | A slider for any level. It shows `value` (0–1) with `icon`, reports touches through `moved(value)`, and keeps touches from reaching what's under it |
+| `components/SliderKey.qml` | A key that drives a control strip's slider when you slide on it |
+| `components/Icon.qml` | An icon from `icons/`, by name |
+| `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
+| `services/BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
+| `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with `ControlStrip`, and `FnRow` |
+
+A brightness slider of your own, for example:
+
+```qml
+import qs.components
+import qs.services
+
+BacklightLevel { id: screen; minimum: 0.01 }
+
+LevelSlider {
+    width: 460; height: 52
+    value: screen.value
+    icon: screen.icon
+    onMoved: v => screen.set(v)
+}
+```
 
 The default bar shows an Esc key only where `Strip.needsEsc` is true. To do the
 same in your own bar:
