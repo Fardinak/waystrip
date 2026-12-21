@@ -609,23 +609,22 @@ fn show_shell(mut h: Harness) -> Harness {
 /// and modules/ControlStrip.qml). Closed, the strip ends with the chevron, brightness,
 /// keyboard backlight and volume keys, 104 wide and 3 apart; open, it ends
 /// with volume up.
-const CHEVRON_X: i32 = 2008 - 8 - 3 * 107 - 73 / 2;
-const BRIGHTNESS_X: i32 = 2008 - 8 - 52 - 2 * 107;
-const OPEN_VOLUMEUP_X: i32 = 2008 - 8 - 52;
-const OPEN_CLOSE_X: i32 = 8 + 40;
-/// After the 80 wide close key and one of the five equal gaps, (1992 - 1242) / 5.
-const OPEN_SCREENSHOT_X: i32 = 8 + 80 + 150 + 52;
+const CHEVRON_X: i32 = 2008 - 3 * 107 - 73 / 2;
+const BRIGHTNESS_X: i32 = 2008 - 52 - 2 * 107;
+const OPEN_VOLUMEUP_X: i32 = 2008 - 52;
+const OPEN_CLOSE_X: i32 = 40;
+/// After the 80 wide close key and one of the five equal gaps, (2008 - 1242) / 5.
+const OPEN_SCREENSHOT_X: i32 = 80 + 153 + 52;
 /// The three volume keys, a gap and next come after it.
-const OPEN_PLAYPAUSE_X: i32 = OPEN_VOLUMEUP_X - 2 * 107 - 104 - 150 - 107;
+const OPEN_PLAYPAUSE_X: i32 = OPEN_VOLUMEUP_X - 2 * 107 - 104 - 153 - 107;
 fn open_strip(h: &Harness) {
     h.touch_down(0, CHEVRON_X, 30);
     h.touch_up(0);
     std::thread::sleep(Duration::from_millis(700));
 }
 fn f_key_x(n: i32) -> i32 {
-    let left = 8;
-    let width = (2008 - 8 - left - 11 * 8) as f64 / 12.0;
-    (left as f64 + (n - 1) as f64 * (width + 8.0) + width / 2.0) as i32
+    let width = (2008 - 11 * 8) as f64 / 12.0;
+    ((n - 1) as f64 * (width + 8.0) + width / 2.0) as i32
 }
 
 #[test]
@@ -640,6 +639,14 @@ fn default_shell_renders_and_sends_keys() {
         h.log()
     );
     let (_, normal) = h.screenshot("touchbar-normal.png");
+    // The keys go up to the edges of the screen.
+    for (x, y) in [
+        (BRIGHTNESS_X as usize, 0),
+        (BRIGHTNESS_X as usize, HEIGHT - 1),
+        (WIDTH - 1, HEIGHT / 2),
+    ] {
+        assert_ne!(normal[y * WIDTH + x] & 0xffffff, 0, "nothing at {x},{y}");
+    }
     h.ping();
 
     // The chevron opens the control strip.
@@ -752,7 +759,7 @@ fn slider_closes_on_a_tap_outside() {
 }
 
 /// The media panel's next key: 28 left of the closed strip. The keys are 84 wide and 3 apart.
-const MEDIA_NEXT_X: i32 = 2008 - 8 - (73 + 3 * 107) - 28 - 42;
+const MEDIA_NEXT_X: i32 = 2008 - (73 + 3 * 107) - 28 - 42;
 const MEDIA_PLAY_X: i32 = MEDIA_NEXT_X - 87;
 const MEDIA_PREVIOUS_X: i32 = MEDIA_PLAY_X - 87;
 

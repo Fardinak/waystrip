@@ -17,7 +17,7 @@ Item {
     readonly property bool down: touch.pressed
 
     implicitWidth: 104
-    implicitHeight: 52
+    implicitHeight: 60
 
     Rectangle {
         id: face

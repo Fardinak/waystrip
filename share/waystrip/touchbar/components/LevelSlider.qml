@@ -25,7 +25,7 @@ Rectangle {
     }
 
     implicitWidth: 460
-    implicitHeight: 52
+    implicitHeight: 60
     radius: 10
     color: "#1c1c1e"
     border.color: "#3a3a3c"
