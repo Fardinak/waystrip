@@ -50,6 +50,8 @@ const REVOKE_LAG: Duration = Duration::from_secs(1);
 /// This many slow flushes in a row: the Touch Bar no longer takes updates
 /// (appletbdrm logs `Failed to send message (-110)` for each) and needs a reset.
 const WEDGED_AFTER: u32 = 3;
+/// This many refused flushes in a row: stop repainting until the next change.
+const REFUSED_LIMIT: u32 = 30;
 /// After a reset, how long the firmware keys show before we ask for the
 /// display again; doubled for every reset within `RESET_MEMORY`.
 const RESET_DELAY: Duration = Duration::from_secs(2);
@@ -111,6 +113,8 @@ pub struct State {
     repaints: u8,
     /// Slow flushes in a row.
     slow_flushes: u32,
+    /// Refused flushes in a row.
+    refused_flushes: u32,
     /// Resets of a stuck display: how many in a row, and when the last was.
     resets: (u32, Option<Instant>),
     /// Calls to `schedule_frame` (mostly commits) since the last frame.
@@ -209,6 +213,7 @@ impl State {
             present_all: false,
             repaints: 0,
             slow_flushes: 0,
+            refused_flushes: 0,
             resets: (0, None),
             frame_requests: 0,
             panel: None,
@@ -331,6 +336,28 @@ impl State {
     /// repaint all of it; when nothing gets through any more, the device is
     /// stuck and only a mode switch by `waystripd` revives it.
     fn flushed(&mut self, flush: Flush) {
+        if flush.refused() {
+            self.refused_flushes += 1;
+            tracing::debug!(
+                "panel flush took only {:.1} ms, so it was refused; {} in a row",
+                flush.elapsed.as_secs_f64() * 1e3,
+                self.refused_flushes
+            );
+            if self.refused_flushes < REFUSED_LIMIT {
+                // Two: they come in clusters, and one may go unnoticed.
+                self.repaints = 2;
+            } else {
+                if self.refused_flushes == REFUSED_LIMIT {
+                    tracing::warn!(
+                        "the Touch Bar refused {REFUSED_LIMIT} updates in a row \
+                         (appletbdrm errors are in `journalctl -k`)"
+                    );
+                }
+                self.repaints = 0;
+            }
+            return;
+        }
+        self.refused_flushes = 0;
         if flush.elapsed < SLOW_FLUSH {
             if self.slow_flushes > 0 {
                 tracing::info!(
