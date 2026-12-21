@@ -5,9 +5,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/control-strip.png" alt="The default bar: date, battery and the control strip" width="100%">
+  <img src="docs/images/control-strip.png" alt="The default bar: time, date, battery and the control strip" width="100%">
   <br>
-  <sub>The default bar: date and battery, with a macOS-style control strip</sub>
+  <sub>The default bar: time, date and battery, with a macOS-style control strip</sub>
 </p>
 
 <p align="center">
@@ -97,7 +97,7 @@ sudo pacman -R waystrip
 
 ## The default bar
 
-The date and battery on the left, and a control strip on the right, like the
+The time, date and battery on the left, and a control strip on the right, like the
 one on macOS:
 
 ![The control strip, closed](docs/images/control-strip.png)
@@ -139,8 +139,8 @@ one on macOS:
 Brightness is set through logind (`SetBrightness` on your session), so it needs
 no root or udev rules. Volume is the default PipeWire output.
 
-Set `showStatus` to `false` at the top of `shell.qml` to leave out the date and
-battery.
+Set `showStatus` to `false` at the top of `shell.qml` to leave out the time,
+date and battery.
 
 The previous layout, every key in groups, is still there: set `layout` to
 `"keys"` at the top of `shell.qml`.
@@ -227,7 +227,7 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/LevelSlider.qml` | A slider for any level. It shows `value` (0–1) with `icon`, reports touches through `moved(value)`, and keeps touches from reaching what's under it |
 | `components/SliderKey.qml` | A key that drives a control strip's slider when you slide on it |
 | `components/Icon.qml` | An icon from `icons/`, by name |
-| `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full` |
+| `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full`; `upright` stands it on end |
 | `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
 | `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has just paused |
 | `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` |

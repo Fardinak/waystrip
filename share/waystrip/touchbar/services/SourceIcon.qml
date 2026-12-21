@@ -12,7 +12,7 @@ Item {
 
     // Lookups aren't reactive; reading the list repeats them once it has loaded.
     readonly property var app: player && DesktopEntries.applications.values.length > 0
-        ? DesktopEntries.heuristicLookup(player.desktopEntry) ?? DesktopEntries.heuristicLookup(player.identity) : null
+        ? lookup(player.desktopEntry) ?? lookup(player.identity) : null
     // Such as "https://www.youtube.com"; empty unless the player is a browser.
     readonly property string site: app?.categories.includes("WebBrowser")
         ? /^https?:\/\/[^\/?#]+/.exec(String(player?.metadata["xesam:url"] ?? ""))?.[0] ?? "" : ""
@@ -29,6 +29,9 @@ Item {
     readonly property string track: site + "\n" + (player?.trackTitle ?? "") + "\n" + (player?.isPlaying ?? false)
     onTrackChanged: find()
     Component.onCompleted: find()
+
+    // An empty name would match some unrelated app.
+    function lookup(name) { return name ? DesktopEntries.heuristicLookup(name) : null }
 
     function find() {
         if (site && !siteIcons[site] && !finder.running) {

@@ -20,7 +20,7 @@ ShellRoot {
     //            every key, with sliders for brightness, keyboard backlight
     //            and volume (modules/ControlStrip.qml)
     property string layout: "strip"
-    // The date and battery, in the "strip" layout.
+    // The time, date and battery, in the "strip" layout.
     property bool showStatus: true
 
     PanelWindow {
