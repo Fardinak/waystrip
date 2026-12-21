@@ -102,6 +102,9 @@ one on macOS:
 
 ![The control strip, closed](docs/images/control-strip.png)
 
+- The battery is filled to the actual charge. It is green with a bolt while
+  charging and with a plug once full on external power, yellow below 20% and
+  red at 5% or less.
 - `‹` opens the strip over the whole row, with every key: a screenshot key
   (Print Screen; your desktop takes the screenshot), screen brightness,
   keyboard backlight, media and volume. `✕` closes it, and so do 10 seconds
@@ -206,6 +209,7 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/LevelSlider.qml` | A slider for any level. It shows `value` (0–1) with `icon`, reports touches through `moved(value)`, and keeps touches from reaching what's under it |
 | `components/SliderKey.qml` | A key that drives a control strip's slider when you slide on it |
 | `components/Icon.qml` | An icon from `icons/`, by name |
+| `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full` |
 | `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
 | `services/BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
 | `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with `ControlStrip`, and `FnRow` |
