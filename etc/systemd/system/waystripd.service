@@ -36,6 +36,8 @@ DevicePolicy=closed
 DeviceAllow=/dev/uinput rw
 DeviceAllow=char-drm rw
 DeviceAllow=char-input rw
+# The backlight's luminance (for a minimum) is only reachable through usbfs.
+DeviceAllow=char-usb_device rw
 # /sys stays writable for bConfigurationValue (the child script) and the
 # backlight, so no ProtectKernelTunables=.
 ProtectSystem=strict

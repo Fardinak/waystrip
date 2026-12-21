@@ -57,6 +57,8 @@ checked by using the bar.
       on the TTY.
 - [x] Saving a bar reloads it in place on the panel.
 - [x] Logout and login, and switching users.
+- [x] Minimum brightness (2026-12-21): `waystripd` takes the backlight over, and
+      the bar works and doesn't flash at 100 nits. At 50 it still did.
 - [x] Upgrade from quickshell-dfr: no leftover rule forces configuration 2 at boot.
 
 ## To verify on hardware
@@ -64,6 +66,10 @@ checked by using the bar.
 - [ ] Suspend and resume.
 - [ ] Reboot: firmware keys until login, bar after login, firmware keys at the
       login screen and after shutdown starts.
+
+- [ ] Minimum brightness: the bar follows the light above the minimum, is off
+      during suspend and back after, and the driver gets the backlight back
+      when `waystripd` stops.
 
 ## Could follow
 
@@ -73,7 +79,6 @@ checked by using the bar.
 - dmabuf/GPU clients, so Qt can use a hardware scene graph backend.
 - Forwarding the desktop's toplevels (`ext-foreign-toplevel-list`) into the
   Touch Bar compositor.
-- Absolute luminance control (reports 3 and 4 in
-  [hid-appletb-bl's notes](https://github.com/Fardinak/hid-appletb-bl/blob/main/docs/touchbar-backlight.md)),
-  instead of only on/dim/off.
+- A brightness slider for the bar itself. With `waystripd` holding the backlight
+  (as for the minimum brightness) every luminance can be set directly.
 - Decide on Apple Silicon: a different fallback, or no support.

@@ -24,9 +24,7 @@ pub const MAX_FDS: usize = 2;
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
     /// First message on every connection.
-    Hello {
-        version: u32,
-    },
+    Hello { version: u32 },
     /// A shell surface is mapped: please switch to display mode and send
     /// `Devices`. Idempotent. Stays in force until `Release` or disconnect,
     /// including across `Revoked`.
@@ -34,16 +32,16 @@ pub enum ClientMsg {
     /// Nothing left to show: restore the firmware keys now, without grace.
     Release,
     /// Answer to `Ping`, sent from the client's main loop so a hang shows.
-    Pong {
-        seq: u64,
-    },
+    Pong { seq: u64 },
     /// Press (true) or release (false) one Linux input key code.
-    Key {
-        code: u16,
-        pressed: bool,
-    },
+    Key { code: u16, pressed: bool },
     Backlight {
         level: BacklightLevel,
+        /// Never let the bar get darker than this while it's on; 0 for no
+        /// minimum. `None` leaves it as it is, which is also all that an
+        /// older `waystripd` does.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_nits: Option<u32>,
     },
 }
 
@@ -212,6 +210,17 @@ mod tests {
             })
             .unwrap(),
             r#"{"type":"key","code":1,"pressed":true}"#
+        );
+        let backlight = |min_nits| {
+            let level = BacklightLevel::On;
+            serde_json::to_string(&ClientMsg::Backlight { level, min_nits }).unwrap()
+        };
+        let plain = r#"{"type":"backlight","level":"on"}"#;
+        assert_eq!(backlight(None), plain);
+        assert!(serde_json::from_str::<ClientMsg>(plain).is_ok());
+        assert_eq!(
+            backlight(Some(50)),
+            r#"{"type":"backlight","level":"on","min_nits":50}"#
         );
     }
 }

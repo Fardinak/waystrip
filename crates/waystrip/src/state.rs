@@ -28,7 +28,7 @@ use smithay::wayland::compositor::{CompositorClientState, CompositorState};
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
 use smithay::wayland::shell::xdg::{ShellClient, XdgShellState};
 use smithay::wayland::shm::ShmState;
-use waystrip_proto::{ClientMsg, ServerMsg};
+use waystrip_proto::{BacklightLevel, ClientMsg, ServerMsg};
 
 use crate::compositor::{FRAME, IDLE_FRAME};
 use crate::config::{self, Dirs, ShellChoice};
@@ -119,6 +119,8 @@ pub struct State {
     panel: Option<Panel>,
     touch: Option<(TouchDevice, RegistrationToken)>,
     fn_pressed: bool,
+    /// From the config the current shell was started with.
+    backlight: config::Backlight,
     /// The keyboard has no physical Esc key.
     needs_esc: bool,
     /// `Devices` received and neither revoked nor released since.
@@ -212,6 +214,7 @@ impl State {
             panel: None,
             touch: None,
             fn_pressed: false,
+            backlight: config::Backlight::default(),
             needs_esc: crate::machine::needs_esc(),
             granted: false,
             device_failures: 0,
@@ -698,6 +701,17 @@ impl State {
         }
     }
 
+    /// With every handover, since `waystripd` may have restarted. Sent even
+    /// without a minimum, to end one that was removed from the config.
+    fn send_min_brightness(&mut self) {
+        if self.granted {
+            self.session_send(&ClientMsg::Backlight {
+                level: BacklightLevel::On,
+                min_nits: Some(self.backlight.min_brightness),
+            });
+        }
+    }
+
     fn session_readable(&mut self) -> PostAction {
         loop {
             let Some((fd, _)) = &self.session else {
@@ -721,6 +735,7 @@ impl State {
                 if self.acquired {
                     self.granted = true;
                     self.attach_devices(fds);
+                    self.send_min_brightness();
                 }
             }
             ServerMsg::Revoked { reason } => {
@@ -836,7 +851,10 @@ impl State {
     fn apply(&mut self, effects: &[Effect]) -> bool {
         effects.iter().all(|effect| match *effect {
             Effect::Key { code, pressed } => self.session_send(&ClientMsg::Key { code, pressed }),
-            Effect::Backlight(level) => self.session_send(&ClientMsg::Backlight { level }),
+            Effect::Backlight(level) => self.session_send(&ClientMsg::Backlight {
+                level: self.backlight.level(level),
+                min_nits: None,
+            }),
         })
     }
 
@@ -882,6 +900,10 @@ impl State {
                 return self.shell_start_in(delay);
             }
         };
+        if self.backlight != config.backlight {
+            self.backlight = config.backlight;
+            self.send_min_brightness();
+        }
         let Some(choice) = config::choose_shell(&config, &dirs, |path| path.exists()) else {
             tracing::error!(
                 "no shell: set `command` in {} or install {}",

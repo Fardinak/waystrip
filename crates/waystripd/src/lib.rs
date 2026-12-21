@@ -2,6 +2,7 @@
 //! firmware keys and display mode and hands the display to the session.
 //! See `docs/architecture.md`.
 
+pub mod backlight;
 pub mod daemon;
 pub mod devices;
 pub mod fnkey;
@@ -9,6 +10,7 @@ pub mod kernel;
 pub mod logind;
 pub mod machine;
 pub mod notify;
+pub mod sleep;
 pub mod uevent;
 
 pub use daemon::{run, Config, Platform};

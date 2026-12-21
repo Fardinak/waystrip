@@ -98,6 +98,22 @@ Client to `waystripd`:
 | `{"type":"pong","seq":7}` | Answer to `ping` with the same `seq` |
 | `{"type":"key","code":59,"pressed":true}` | Press or release one Linux `KEY_*` code (here F1). Ignored unless you hold the display, and always for `KEY_SYSRQ` |
 | `{"type":"backlight","level":"dim"}` | `off`, `dim` or `on`. Only while you hold the display; reset to `on` with every handover |
+| `{"type":"backlight","level":"on","min_nits":50}` | Also set a minimum brightness for `on`; 0 for none. See below |
+
+`min_nits` outlives your connection, until it is changed or `waystripd` stops.
+Leave the field out to leave it alone. `waystripd` 0.6.0 and older ignore it.
+The kernel driver has no interface for the luminance, so while there is a
+minimum, `waystripd` takes the backlight's USB interface from `hid-appletb-bl`
+and keeps it, sending the HID feature reports through usbfs:
+
+- The T2 stays in automatic mode while it chooses at least the minimum. Below
+  that, `waystripd` switches to manual mode at the minimum, and lets the T2
+  choose again once the light sensor (IIO) reads clearly more than it did then.
+- `waystripd` turns the bar off for suspend, as the driver would, holding a
+  logind delay inhibitor.
+- Without a minimum, on errors and on exit the driver gets the interface back,
+  and on exit or removal the T2 is put back in automatic mode. After a crash,
+  the next start reattaches the driver.
 
 Keys go out on `waystripd`'s own virtual keyboard. The compositor keeps
 modifier state per keyboard, so while one of your non-modifier keys is down,
