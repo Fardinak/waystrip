@@ -25,7 +25,7 @@
   xdg-shell (`wl_shm` only), shell launch and config lookup, QML control
   socket.
 - `share/waystrip/touchbar/`: default shell (a control strip with brightness,
-  keyboard backlight and volume sliders and a media panel, or every key in
+  keyboard backlight and volume sliders, and panels beside it, or every key in
   groups), its parts
   (`components/`, `services/`, `modules/`) and the `Strip.qml` helper.
 - Packaging: Arch `PKGBUILD` (0.6.0) with units, udev rule and install script.

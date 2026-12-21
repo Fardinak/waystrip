@@ -1,7 +1,8 @@
 import QtQuick
+import qs.components
 
-// The "strip" layout: status, what's playing, then the control strip, which
-// slides open over the other two.
+// The "strip" layout: status, the panels, then the control strip, which slides
+// open over the other two.
 Item {
     id: row
 
@@ -18,17 +19,20 @@ Item {
 
     // Fills the room between them. Measured from the collapsed strip, so it
     // fades out in place instead of being squeezed as the strip opens.
-    MediaPanel {
-        id: media
-        shown: !controls.expanded
+    PanelHost {
+        enabled: !controls.expanded
+        opacity: enabled ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 160 } }
         anchors { left: status.right; leftMargin: row.showStatus ? 34 : 0; top: parent.top; bottom: parent.bottom
                   right: parent.right; rightMargin: controls.collapsedWidth + 28 }
+
+        MediaPanel { priority: 1 }
     }
 
     ControlStrip {
         id: controls
         fullWidth: parent.width
-        hidePlayPause: media.player !== null
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
     }
 }

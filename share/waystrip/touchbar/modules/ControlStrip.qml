@@ -16,8 +16,6 @@ Item {
     // The width to open to: the whole row.
     property real fullWidth
     readonly property real collapsedWidth: preview.width
-    // Leaves play/pause out of the collapsed keys, when it's shown elsewhere.
-    property bool hidePlayPause: false
     // The slider's own width, whatever the keys add up to, so the distance
     // for a given value doesn't change when keys are added.
     property int sliderWidth: 460
@@ -133,15 +131,6 @@ Item {
             height: preview.height
             first: false; last: false
             onTapped: if (!strip.sliderShown) strip.showSlider(level)
-        }
-        Key {
-            name: "PLAYPAUSE"
-            icon: "play-pause"
-            // Not while held: it has to see the finger lift to release.
-            visible: !strip.hidePlayPause || down
-            height: preview.height
-            first: false; last: false
-            enabled: !strip.sliderShown
         }
         SliderKey {
             level: strip.volume
