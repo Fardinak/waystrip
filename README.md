@@ -5,9 +5,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/control-strip.png" alt="The default bar: date, battery and the control strip" width="100%">
+  <img src="docs/images/control-strip.png" alt="The default bar: time, date, battery and the control strip" width="100%">
   <br>
-  <sub>The default bar: date and battery, with a macOS-style control strip</sub>
+  <sub>The default bar: time, date and battery, with a macOS-style control strip</sub>
 </p>
 
 <p align="center">
@@ -97,7 +97,7 @@ sudo pacman -R waystrip
 
 ## The default bar
 
-The date and battery on the left, and a control strip on the right, like the
+The time, date and battery on the left, and a control strip on the right, like the
 one on macOS:
 
 ![The control strip, closed](docs/images/control-strip.png)
@@ -121,8 +121,26 @@ one on macOS:
 
   ![The screen brightness slider](docs/images/control-strip-slider.png)
 
+- While media plays, the space in the middle shows it: artwork, title and
+  artist, and previous, play/pause and next. The background fills up as the
+  track plays; touch it or slide on it to seek. All of these control the player
+  shown, over MPRIS. The strip leaves out its own play/pause
+  key meanwhile. The panel goes away 8 seconds after you pause (`linger` in
+  `services/NowPlaying.qml`).
+
+  ![A track playing](docs/images/media.png)
+
+  The app's icon sits on the artwork, or takes its place when there is none.
+  For a browser tab it is the site's own icon, read from the ones Firefox, Zen
+  or LibreWolf keep in their profile. That needs `python3`; without it, and
+  with other browsers, it is the browser's icon. Artwork given as a web address,
+  as Spotify does, is downloaded.
+
 Brightness is set through logind (`SetBrightness` on your session), so it needs
 no root or udev rules. Volume is the default PipeWire output.
+
+Set `showStatus` to `false` at the top of `shell.qml` to leave out the time,
+date and battery.
 
 The previous layout, every key in groups, is still there: set `layout` to
 `"keys"` at the top of `shell.qml`.
@@ -201,7 +219,7 @@ Its parts can be reused in your own bar. Import a folder with
 
 | File | What it is |
 |---|---|
-| `shell.qml` | The window, and the `layout` switch |
+| `shell.qml` | The window, and the `layout` and `showStatus` switches |
 | `Strip.qml` | The helper singleton above |
 | `components/Key.qml` | A key that holds a Linux key while touched |
 | `components/TapKey.qml` | A key-shaped button that runs QML when tapped (`onTapped`) |
@@ -209,10 +227,13 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/LevelSlider.qml` | A slider for any level. It shows `value` (0–1) with `icon`, reports touches through `moved(value)`, and keeps touches from reaching what's under it |
 | `components/SliderKey.qml` | A key that drives a control strip's slider when you slide on it |
 | `components/Icon.qml` | An icon from `icons/`, by name |
-| `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full` |
+| `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full`; `upright` stands it on end |
+| `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
+| `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has just paused |
+| `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` |
 | `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
 | `services/BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
-| `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with `ControlStrip`, and `FnRow` |
+| `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with `MediaPanel` and `ControlStrip`, and `FnRow` |
 
 A brightness slider of your own, for example:
 
@@ -391,6 +412,8 @@ cargo build
 cargo test
 # These run the real Quickshell against a fake panel:
 cargo test -p waystrip --test harness -- --ignored --test-threads=1
+# The site icon lookup:
+python3 scripts/test-site-icon.py
 ```
 
 No test touches the Touch Bar. To run `waystrip` from a checkout on the real

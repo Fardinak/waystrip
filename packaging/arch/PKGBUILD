@@ -8,6 +8,7 @@ arch=('x86_64')
 url='https://github.com/Fardinak/waystrip'
 license=('MIT')
 depends=('glibc' 'libgcc' 'libxkbcommon' 'pixman' 'quickshell' 'systemd-libs')
+optdepends=('python: site icons for browser tabs in the media panel')
 makedepends=('cargo')
 conflicts=('quickshell-dfr' 'tiny-dfr')
 replaces=('quickshell-dfr')
