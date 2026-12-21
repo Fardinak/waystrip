@@ -2,8 +2,8 @@ import QtQuick
 import qs.components
 import qs.services
 
-// What's playing: artwork, title and artist, a bar to seek with, and the
-// playback keys. Only there while something plays (see services/NowPlaying).
+// What's playing: artwork, title and artist over a bar to seek with, and
+// the playback keys. Only there while something plays (see services/NowPlaying).
 // Unlike the media keys, these act on the player shown.
 Item {
     id: panel
@@ -32,19 +32,32 @@ Item {
             color: card.color
         }
 
+        // Fills the card from the artwork on, behind the text. Live streams have
+        // no length to show.
+        SeekBar {
+            id: seek
+            anchors { left: art.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+            player: panel.player
+            visible: (player?.lengthSupported ?? false) && length > 0
+        }
+
         Item {
             id: art
-            anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
-            width: 40; height: 40
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: height
+            clip: true
 
             // Without artwork the source's icon takes its place.
             readonly property bool iconOnly: cover.source == "" && badge.status === Image.Ready
 
             Rectangle {
                 anchors.fill: parent
-                color: "#3a3a3c"
-                visible: cover.status !== Image.Ready && !art.iconOnly
-                Icon { anchors.centerIn: parent; name: "music"; size: 24; opacity: 0.7 }
+                color: art.iconOnly ? "#2c2c2e" : "#3a3a3c"
+                Icon {
+                    visible: !art.iconOnly
+                    anchors.centerIn: parent
+                    name: "music"; size: 28; opacity: 0.7
+                }
             }
             Image {
                 id: cover
@@ -56,23 +69,23 @@ Item {
                 asynchronous: true
                 retainWhileLoading: true
             }
-            // Rounds the corners by covering them: the bar is drawn in
-            // software, which has no masks.
+            // Rounds the left corners by covering them with the bar's black:
+            // it is drawn in software, which has no masks. The right side is
+            // clipped off.
             Rectangle {
-                anchors { fill: parent; margins: -4 }
+                anchors { fill: parent; margins: -4; rightMargin: -20 }
                 color: "transparent"
-                radius: 10
-                border.color: card.color; border.width: 4
-                visible: !art.iconOnly
+                radius: card.radius + 4
+                border.color: "black"; border.width: 4
             }
 
-            // The site or app it plays from, on the artwork's corner.
+            // The site or app it plays from, in the artwork's corner.
             Image {
                 id: badge
                 visible: status === Image.Ready
-                width: art.iconOnly ? 36 : 20; height: width
-                x: art.iconOnly ? 2 : art.width - 14
-                y: art.iconOnly ? 2 : art.height - 16
+                width: art.iconOnly ? 34 : 18; height: width
+                x: art.iconOnly ? (art.width - width) / 2 : art.width - width - 3
+                y: art.iconOnly ? (art.height - height) / 2 : art.height - height - 3
                 source: origin.icon
                 sourceSize: Qt.size(48, 48)
                 fillMode: Image.PreserveAspectFit
@@ -82,7 +95,8 @@ Item {
         }
 
         Column {
-            anchors { left: art.right; leftMargin: 18; right: seek.left; rightMargin: 18
+            anchors { left: art.right; leftMargin: 16; right: parent.right
+                      rightMargin: (seek.visible ? seek.timesWidth : 0) + 18
                       verticalCenter: parent.verticalCenter }
             spacing: -1
 
@@ -101,20 +115,11 @@ Item {
                 width: parent.width
                 text: panel.player?.trackArtist || origin.siteName
                 textFormat: Text.PlainText
-                color: "#aeaeb2"
+                color: "#c7c7cc"
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 font.pixelSize: 16
             }
-        }
-
-        // Live streams have no length, and leave the room to the title.
-        SeekBar {
-            id: seek
-            anchors { right: parent.right; rightMargin: 20; top: parent.top; bottom: parent.bottom }
-            player: panel.player
-            visible: (player?.lengthSupported ?? false) && length > 0
-            width: visible ? parent.width * 0.6 : 0
         }
     }
 

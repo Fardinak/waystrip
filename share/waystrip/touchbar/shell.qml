@@ -20,6 +20,8 @@ ShellRoot {
     //            every key, with sliders for brightness, keyboard backlight
     //            and volume (modules/ControlStrip.qml)
     property string layout: "strip"
+    // The date and battery, in the "strip" layout.
+    property bool showStatus: true
 
     PanelWindow {
         anchors { left: true; right: true; top: true; bottom: true }
@@ -50,7 +52,7 @@ ShellRoot {
                 sourceComponent: shell.layout === "strip" ? stripRow : keysRow
             }
             Component { id: keysRow; KeysRow {} }
-            Component { id: stripRow; StripRow {} }
+            Component { id: stripRow; StripRow { showStatus: shell.showStatus } }
 
             FnRow {
                 visible: Strip.fn

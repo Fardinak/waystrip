@@ -2,13 +2,17 @@ import QtQuick
 import Quickshell.Services.Mpris
 import qs
 
-// Where `player` is in the track. Slide on it to seek, if the player allows.
+// Where `player` is in the track, as a fill over the whole item with the times
+// at its right; put other content on top. Slide on it to seek, if the player
+// allows.
 Item {
     id: bar
 
     property MprisPlayer player
     readonly property real length: player?.length ?? 0
     readonly property bool seekable: (player?.canSeek ?? false) && (player?.positionSupported ?? false)
+    // How much of the right side the times take.
+    readonly property real timesWidth: times.width + times.anchors.rightMargin
     // Where the finger is (0-1); the player only seeks once it lifts.
     property real target: 0
     readonly property real progress: area.pressed ? target
@@ -30,40 +34,27 @@ Item {
         onTriggered: bar.player.positionChanged()
     }
 
-    component Time: Text {
-        anchors.verticalCenter: parent.verticalCenter
-        // Fixed, so the groove doesn't move as the digits change.
-        width: bar.length >= 3600 ? 70 : 48
-        color: "#aeaeb2"
+    Rectangle {
+        id: fill
+        width: bar.width * bar.progress
+        height: parent.height
+        color: area.pressed ? "#5c5c60" : "#48484a"
+    }
+    Rectangle {
+        x: Math.max(0, Math.min(bar.width - width, fill.width - width / 2))
+        width: area.pressed ? 5 : 3
+        height: parent.height
+        color: "white"
+    }
+
+    Text {
+        id: times
+        anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+        text: bar.time(bar.progress * bar.length) + " / " + bar.time(bar.length)
+        color: "#d1d1d6"
         font.pixelSize: 17
         font.weight: Font.Medium
         font.features: ({ "tnum": 1 })
-    }
-
-    Time {
-        id: elapsed
-        anchors.left: parent.left
-        horizontalAlignment: Text.AlignRight
-        text: bar.time(bar.progress * bar.length)
-    }
-    Time {
-        id: total
-        anchors.right: parent.right
-        text: bar.time(bar.length)
-    }
-
-    Rectangle {
-        id: groove
-        anchors { left: elapsed.right; leftMargin: 12; right: total.left; rightMargin: 12
-                  verticalCenter: parent.verticalCenter }
-        height: area.pressed ? 10 : 6
-        radius: height / 2
-        color: "#48484a"
-        Rectangle {
-            width: Math.max(height, parent.width * bar.progress)
-            height: parent.height; radius: parent.radius
-            color: "white"
-        }
     }
 
     MouseArea {
@@ -71,7 +62,7 @@ Item {
         anchors.fill: parent
         enabled: bar.seekable
         preventStealing: true
-        function aim(x) { bar.target = Math.max(0, Math.min(1, (x - groove.x) / groove.width)) }
+        function aim(x) { bar.target = Math.max(0, Math.min(1, x / width)) }
         onPressed: mouse => aim(mouse.x)
         onPositionChanged: mouse => aim(mouse.x)
         onReleased: if (bar.player) bar.player.position = bar.target * bar.length

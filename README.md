@@ -122,8 +122,9 @@ one on macOS:
   ![The screen brightness slider](docs/images/control-strip-slider.png)
 
 - While media plays, the space in the middle shows it: artwork, title and
-  artist, a bar you slide on to seek, and previous, play/pause and next. These
-  control the player shown, over MPRIS. The strip leaves out its own play/pause
+  artist, and previous, play/pause and next. The background fills up as the
+  track plays; touch it or slide on it to seek. All of these control the player
+  shown, over MPRIS. The strip leaves out its own play/pause
   key meanwhile. The panel goes away 8 seconds after you pause (`linger` in
   `services/NowPlaying.qml`).
 
@@ -137,6 +138,9 @@ one on macOS:
 
 Brightness is set through logind (`SetBrightness` on your session), so it needs
 no root or udev rules. Volume is the default PipeWire output.
+
+Set `showStatus` to `false` at the top of `shell.qml` to leave out the date and
+battery.
 
 The previous layout, every key in groups, is still there: set `layout` to
 `"keys"` at the top of `shell.qml`.
@@ -215,7 +219,7 @@ Its parts can be reused in your own bar. Import a folder with
 
 | File | What it is |
 |---|---|
-| `shell.qml` | The window, and the `layout` switch |
+| `shell.qml` | The window, and the `layout` and `showStatus` switches |
 | `Strip.qml` | The helper singleton above |
 | `components/Key.qml` | A key that holds a Linux key while touched |
 | `components/TapKey.qml` | A key-shaped button that runs QML when tapped (`onTapped`) |
@@ -224,7 +228,7 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/SliderKey.qml` | A key that drives a control strip's slider when you slide on it |
 | `components/Icon.qml` | An icon from `icons/`, by name |
 | `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full` |
-| `components/SeekBar.qml` | Where an MPRIS `player` is in its track; slide on it to seek |
+| `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
 | `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has just paused |
 | `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` |
 | `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |

@@ -3,10 +3,15 @@ import QtQuick
 // The "strip" layout: status, what's playing, then the control strip, which
 // slides open over the other two.
 Item {
+    id: row
+
+    property bool showStatus: true
+
     Status {
         id: status
+        visible: row.showStatus
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: implicitWidth
+        width: visible ? implicitWidth : 0
         opacity: controls.expanded ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 160 } }
     }
@@ -16,7 +21,7 @@ Item {
     MediaPanel {
         id: media
         shown: !controls.expanded
-        anchors { left: status.right; leftMargin: 34; top: parent.top; bottom: parent.bottom
+        anchors { left: status.right; leftMargin: row.showStatus ? 34 : 0; top: parent.top; bottom: parent.bottom
                   right: parent.right; rightMargin: controls.collapsedWidth + 28 }
     }
 

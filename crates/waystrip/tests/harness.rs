@@ -791,10 +791,10 @@ fn media_panel_controls_the_player() {
     tap(&h, MEDIA_PREVIOUS_X);
     received(&h, "Previous");
 
-    // Sliding past the groove's end seeks to the end, once the finger lifts.
+    // Sliding past the card's end seeks to the end, once the finger lifts.
     h.touch_down(0, 1000, 30);
     h.touch_move(0, 1100);
-    h.touch_move(0, 1280);
+    h.touch_move(0, 1340);
     std::thread::sleep(Duration::from_millis(200));
     assert!(!h.player_log().contains("SetPosition"), "seeked too early");
     h.touch_up(0);
