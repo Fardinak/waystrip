@@ -61,11 +61,11 @@ checked by using the bar.
       the bar works and doesn't flash at 100 nits. At 50 it still did. It
       follows the light above the minimum, is off during suspend and back
       after, and the driver gets the backlight back when `waystripd` stops.
+- [x] Suspend and resume (2026-12-21): display, touch and keys work after waking.
 - [x] Upgrade from quickshell-dfr: no leftover rule forces configuration 2 at boot.
 
 ## To verify on hardware
 
-- [ ] Suspend and resume.
 - [ ] Reboot: firmware keys until login, bar after login, firmware keys at the
       login screen and after shutdown starts.
 
