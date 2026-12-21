@@ -22,6 +22,15 @@ ShellRoot {
     property string layout: "strip"
     // The time, date and battery, in the "strip" layout.
     property bool showStatus: true
+    // In a text field, a key with the emoji ("strip" layout). It takes the
+    // place of an input method such as Fcitx or IBus, so don't use it with one.
+    property bool emoji: false
+    // With `emoji`: fixes for misspelled words, and the words that may come
+    // next. Learns from what you type, on this computer only (see
+    // scripts/text-input.py).
+    property bool suggestions: false
+    // Dictionaries to check with, one for each script: "en_US,fa_IR".
+    property string languages: "en_US"
 
     PanelWindow {
         anchors { left: true; right: true; top: true; bottom: true }
@@ -52,7 +61,12 @@ ShellRoot {
                 sourceComponent: shell.layout === "strip" ? stripRow : keysRow
             }
             Component { id: keysRow; KeysRow {} }
-            Component { id: stripRow; StripRow { showStatus: shell.showStatus } }
+            Component { id: stripRow; StripRow {
+                showStatus: shell.showStatus
+                emoji: shell.emoji
+                suggestions: shell.suggestions
+                languages: shell.languages
+            } }
 
             FnRow {
                 visible: Strip.fn

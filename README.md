@@ -140,6 +140,56 @@ one on macOS:
   with other browsers, it is the browser's icon. Artwork given as a web address,
   as Spotify does, is downloaded.
 
+### Emoji and word suggestions
+
+Off by default. Set `emoji`, and `suggestions` too if you want them, to `true`
+at the top of `shell.qml`, in
+[your own copy of the bar](#writing-your-own-bar). While you are in a text field
+the space in the middle then has:
+
+- An emoji key. It opens a row to swipe through, with the ones you used last
+  first; the key beside `✕` jumps to a category. A tap puts the emoji in the
+  text.
+
+  ![The emoji](docs/images/emoji.png)
+
+- The three words that may come next, or that finish the one you are typing.
+  The likeliest is in the middle.
+
+  ![Word suggestions](docs/images/words.png)
+
+- Fixes, in orange, when the word you just typed is misspelled. Tap the word in
+  quotes to keep it, from then on too.
+
+  ![A misspelled word](docs/images/words-fix.png)
+
+Typing takes the space from a media panel, which shrinks beside it. After 15
+seconds without typing the panel gets it back.
+
+It needs `python3`, and a desktop that offers `input-method-unstable-v2` to
+input methods, such as Hyprland or Sway. The misspelled words also need
+`hunspell` and a dictionary for each language in `languages`
+(`"en_US,fa_IR"`, one for each script). What to know before turning it on:
+
+- **It is your desktop's input method while it runs**, so it can't be used along
+  with Fcitx or IBus. It never grabs the keyboard; what you type goes straight
+  to the app.
+- **It learns from what you type.** The words, and which ones follow each other,
+  are kept in `~/.local/share/waystrip/words.json`, which only you can read, and
+  nothing is sent anywhere. Delete the file to forget them. Misspelled words
+  aren't learned, nor is anything in password fields.
+- **It stays out of terminals and learns nothing in private browser windows**,
+  but it can recognise those only on Hyprland.
+- **Suggestions need the app to share the text of the field.** GTK apps and
+  Firefox do. Chromium and Electron apps often don't, so there you only get the
+  emoji key.
+- Words that come next are English only. Other languages get fixes, and the
+  words you have typed before.
+- The emoji are drawn with your default emoji font (`fc-match emoji`). OpenMoji
+  Color comes out blank.
+
+### Other settings
+
 Brightness is set through logind (`SetBrightness` on your session), so it needs
 no root or udev rules. Volume is the default PipeWire output.
 
@@ -223,22 +273,24 @@ Its parts can be reused in your own bar. Import a folder with
 
 | File | What it is |
 |---|---|
-| `shell.qml` | The window, and the `layout` and `showStatus` switches |
+| `shell.qml` | The window, and the `layout`, `showStatus`, `emoji`, `suggestions` and `languages` switches |
 | `Strip.qml` | The helper singleton above |
 | `components/Key.qml` | A key that holds a Linux key while touched |
-| `components/TapKey.qml` | A key-shaped button that runs QML when tapped (`onTapped`) |
+| `components/TapKey.qml` | A key-shaped button with an `icon` or a `label` that runs QML when tapped (`onTapped`) |
 | `components/KeyGroup.qml` | Keys joined into one group, from a list of `{ name, icon }` |
 | `components/LevelSlider.qml` | A slider for any level. It shows `value` (0–1) with `icon`, reports touches through `moved(value)`, and keeps touches from reaching what's under it |
 | `components/SliderKey.qml` | A key that drives a control strip's slider when you slide on it |
 | `components/Icon.qml` | An icon from `icons/`, by name |
 | `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full`; `upright` stands it on end |
 | `components/PanelHost.qml`, `components/Panel.qml` | Share a space between panels of your own: the one with the highest `priority` gets it, the others shrink to `miniWidth`. A panel sets `active` while it has something to show, lays itself out by `full`, and calls `expand()` when tapped |
+| `components/EmojiGrid.qml` | The row of emoji; `picked(emoji)` on a tap |
 | `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
 | `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has paused within 10 minutes; `current` until 8 seconds after |
+| `services/Writing.qml` | The desktop's focused text field: `active`, the `items` suggested for it, `choose(word)` and `insert(text)` |
 | `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` |
 | `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
 | `services/BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
-| `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with its panels (`MediaPanel`) and `ControlStrip`, and `FnRow` |
+| `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with its panels (`MediaPanel`, `WritingPanel`) and `ControlStrip`, and `FnRow` |
 
 A brightness slider of your own, for example:
 
@@ -417,9 +469,13 @@ cargo build
 cargo test
 # These run the real Quickshell against a fake panel:
 cargo test -p waystrip --test harness -- --ignored --test-threads=1
-# The site icon lookup:
+# The bar's Python helpers:
 python3 scripts/test-site-icon.py
+python3 scripts/test-text-input.py
 ```
+
+`scripts/build-word-data.py` builds the emoji list and the word statistics in
+`share/waystrip/touchbar/data`.
 
 No test touches the Touch Bar. To run `waystrip` from a checkout on the real
 one:
@@ -440,6 +496,12 @@ contributors. The display setup, pixel rotation and udev rules are based on it.
 The fork, with its history and an earlier design that kept the daemon, is at
 [quickshell-dfr](https://github.com/Fardinak/quickshell-dfr).
 
+The word statistics are made from the English sentences of
+[Tatoeba](https://tatoeba.org), by its contributors, under
+[CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). The list of
+emoji is from the [Unicode](https://www.unicode.org/license.txt) emoji data.
+
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The data in `share/waystrip/touchbar/data` has its
+own terms, see above.

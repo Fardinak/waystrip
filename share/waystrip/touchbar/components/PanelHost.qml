@@ -63,6 +63,7 @@ Item {
     Component.onCompleted: {
         for (const p of list) {
             p.expand.connect(() => pin(p))
+            p.used.connect(() => { if (pinned !== p) pinned = null })
             p.collapse.connect(() => { if (pinned === p) pin(null) })
         }
         arrange()

@@ -6,6 +6,10 @@ Rectangle {
 
     property string icon
     property int iconSize: 36
+    property string label
+    property int labelSize: 21
+    property string labelFamily: Qt.application.font.family
+    property color labelColor: "white"
     // Rounded corners only on the outer ends of a group.
     property bool first: true
     property bool last: true
@@ -33,6 +37,22 @@ Rectangle {
     }
 
     Icon { anchors.centerIn: parent; name: key.icon; size: key.iconSize }
+
+    Text {
+        visible: text !== ""
+        anchors.centerIn: parent
+        width: parent.width - 12
+        horizontalAlignment: Text.AlignHCenter
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 14
+        text: key.label
+        textFormat: Text.PlainText
+        color: key.labelColor
+        elide: Text.ElideRight
+        font.family: key.labelFamily
+        font.pixelSize: key.labelSize
+        font.weight: Font.Medium
+    }
 
     TapHandler {
         id: touch
