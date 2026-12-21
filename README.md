@@ -281,6 +281,34 @@ Programs started from the bar inherit that `WAYLAND_DISPLAY` and would open on
 the Touch Bar. Start them through your desktop (for example Hyprland's
 `dispatch exec`), or with `WAYLAND_DISPLAY=$WAYSTRIP_DESKTOP_WAYLAND_DISPLAY`.
 
+### Minimum brightness
+
+At low brightness the Touch Bar can flash. The T2 sets the brightness from its
+light sensor, and indoors it often picks a level in the range that flashes. A
+minimum prevents that:
+
+```toml
+[backlight]
+min_brightness = 100   # nits; the panel goes up to about 357
+```
+
+Restart `waystrip.service` after changing it.
+
+- Above the minimum the bar still follows the light around you.
+- 100 is a good start. On the one machine tried (MacBookPro16,2), the bar
+  flashed at up to 39 nits and looked steady from 40.3 nits up when each level
+  was watched for a minute or more, but in daily use it took 100 to stop the
+  flashing. The flashes get rarer as the bar gets brighter, so give a lower
+  value some time before trusting it.
+- It also applies to the firmware keys while `waystripd` runs, once `waystrip`
+  has started. Remove the setting, or stop `waystripd`, and the T2 is back to
+  choosing by itself.
+- `Strip.backlight("dim")` does nothing while it is set: dim is a tenth of the
+  brightness.
+- The kernel driver can't do this, so `waystripd` takes the backlight over from
+  it. Until it gives it back, `/sys/class/backlight/appletb_backlight` is gone.
+  The bar goes dark for a moment when that changes hands.
+
 ### Software rendering
 
 The compositor accepts only shared-memory (`wl_shm`) buffers, so the shell is
@@ -331,6 +359,10 @@ services are running, that `graphical-session.target` is active
 (`systemctl --user status graphical-session.target`), and that your session is
 the active one on `seat0` (`loginctl`) and of type `wayland`, `x11` or `mir`
 (`loginctl show-session <id> -p Type`).
+
+**The bar flashes or flickers.** Set a
+[minimum brightness](#minimum-brightness). If there is one and the bar still
+flashes, look for `brightness` in the log of `waystripd.service`.
 
 **The bar freezes, or leaves stale pixels behind.** The Touch Bar sometimes
 stops answering the updates `appletbdrm` sends it (`journalctl -k | grep

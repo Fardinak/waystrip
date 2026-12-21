@@ -9,8 +9,6 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Sender};
-use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -21,8 +19,9 @@ use nix::sys::socket::{
     UnixAddr,
 };
 use nix::time::{clock_gettime, ClockId};
-use waystrip_proto::{BacklightLevel, ClientMsg, Received, ServerMsg};
+use waystrip_proto::{ClientMsg, Received, ServerMsg};
 
+use crate::backlight::Backlight;
 use crate::devices::{self, Held, Open, Paths};
 use crate::fnkey::FnWatch;
 use crate::kernel::Kernel;
@@ -116,7 +115,7 @@ struct Daemon {
     next_client: ClientId,
     children: HashMap<ChildId, Proc>,
     held: Option<Held>,
-    backlight: Sender<BacklightLevel>,
+    backlight: Backlight,
     fn_watch: FnWatch,
     machine: Machine,
     queue: VecDeque<Event>,
@@ -177,23 +176,6 @@ fn pidfd_open(pid: u32) -> io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
 }
 
-/// Backlight writes are USB requests that can block for seconds, so a worker
-/// thread does them, skipping to the latest level.
-fn backlight_worker(paths: Paths) -> Sender<BacklightLevel> {
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        while let Ok(mut level) = rx.recv() {
-            while let Ok(newer) = rx.try_recv() {
-                level = newer;
-            }
-            if let Err(e) = devices::set_backlight(&paths, level) {
-                eprintln!("backlight: {e}");
-            }
-        }
-    });
-    tx
-}
-
 impl Daemon {
     fn new(cfg: Config, p: Platform) -> Result<Self> {
         let epoll = Epoll::new(EpollCreateFlags::EPOLL_CLOEXEC)?;
@@ -210,7 +192,7 @@ impl Daemon {
             listener_fd: listener.as_raw_fd(),
             _listener: listener,
             next_watchdog: p.notifier.watchdog.map(|_| now),
-            backlight: backlight_worker(cfg.paths.clone()),
+            backlight: Backlight::start(cfg.paths.clone()),
             cfg,
             seat: p.seat,
             kernel: p.kernel,
@@ -287,6 +269,7 @@ impl Daemon {
         if suspended > self.suspended + Duration::from_secs(1) {
             eprintln!("resumed from suspend; checking the Touch Bar");
             self.queue.push_back(Event::Resumed);
+            self.backlight.resumed();
             self.queue.push_back(self.observe());
         }
         self.suspended = suspended;
@@ -565,9 +548,8 @@ impl Daemon {
                     eprintln!("virtual keyboard: {e}");
                 }
             }
-            Action::Backlight(level) => {
-                let _ = self.backlight.send(level);
-            }
+            Action::Backlight(level) => self.backlight.set_level(level),
+            Action::MinimumBrightness(nits) => self.backlight.set_minimum(nits),
             Action::WatchFn(true) => self.scan_fn(),
             Action::WatchFn(false) => self.fn_watch.stop(),
             Action::Log(message) => eprintln!("{message}"),

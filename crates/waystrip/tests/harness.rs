@@ -21,7 +21,7 @@ use nix::sys::socket::{
     accept, bind, listen, socket, AddressFamily, Backlog, SockFlag, SockType, UnixAddr,
 };
 use nix::unistd::Pid;
-use waystrip_proto::{ClientMsg, Received, ServerMsg, PROTOCOL_VERSION};
+use waystrip_proto::{BacklightLevel, ClientMsg, Received, ServerMsg, PROTOCOL_VERSION};
 
 const WIDTH: usize = 2008;
 const HEIGHT: usize = 60;
@@ -65,6 +65,8 @@ struct Harness {
     panel: Option<OwnedFd>,
     touch: Option<OwnedFd>,
     ping: u64,
+    /// `min_brightness` in the config.
+    min_nits: u32,
 }
 
 impl Harness {
@@ -110,6 +112,7 @@ impl Harness {
             panel: None,
             touch: None,
             ping: 0,
+            min_nits: 0,
         }
     }
 
@@ -209,6 +212,16 @@ impl Harness {
         panic!("no pong");
     }
 
+    /// Every handover is answered with the configured minimum brightness.
+    fn expect_min_brightness(&mut self) {
+        let min_nits = Some(self.min_nits);
+        let level = BacklightLevel::On;
+        self.expect(
+            ClientMsg::Backlight { level, min_nits },
+            Duration::from_secs(5),
+        );
+    }
+
     /// Sends Devices: a fresh memfd panel and touch pipe.
     fn grant(&mut self) {
         let panel =
@@ -222,6 +235,7 @@ impl Harness {
         );
         self.panel = Some(panel);
         self.touch = Some(touch_write);
+        self.expect_min_brightness();
     }
 
     fn revoke(&mut self) {
@@ -469,6 +483,38 @@ fn sigterm_exits_fast() {
         start.elapsed()
     );
     assert!(kill(Pid::from_raw(shell), None).is_err(), "shell survived");
+}
+
+/// This only needs the config and a grant, but a grant needs
+/// something mapped, so this runs the default shell.
+#[test]
+#[ignore = "runs /usr/bin/quickshell"]
+fn minimum_brightness_is_sent_and_replaces_dim() {
+    if !have_quickshell() {
+        return;
+    }
+    let mut h = Harness::start(Some("[backlight]\nmin_brightness = 60\n"));
+    h.min_nits = 60;
+    h.accept();
+    h.expect(ClientMsg::Acquire, Duration::from_secs(10));
+    for _ in 0..2 {
+        h.grant();
+        h.revoke();
+    }
+    h.grant();
+    h.wait_for_content(Duration::from_secs(5));
+    let mut control = h.control();
+    control
+        .get_mut()
+        .write_all(b"{\"type\":\"backlight\",\"level\":\"dim\"}\n")
+        .unwrap();
+    h.expect(
+        ClientMsg::Backlight {
+            level: BacklightLevel::On,
+            min_nits: None,
+        },
+        Duration::from_secs(2),
+    );
 }
 
 // ---- tests that run the real Quickshell ---------------------------------
@@ -822,6 +868,7 @@ fn failure_followed_by_revoke_is_not_a_release() {
     };
     let (read, _write) = nix::unistd::pipe().unwrap();
     h.send(&ServerMsg::Devices, &[read.as_raw_fd(), read.as_raw_fd()]);
+    h.expect_min_brightness();
     h.revoke();
     h.quiet(Duration::from_secs(2));
 }

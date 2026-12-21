@@ -36,7 +36,7 @@ pub fn read_trimmed(path: impl AsRef<Path>) -> Option<String> {
     fs::read_to_string(path).ok().map(|s| s.trim().to_owned())
 }
 
-fn entries(dir: impl AsRef<Path>) -> impl Iterator<Item = (String, PathBuf)> {
+pub fn entries(dir: impl AsRef<Path>) -> impl Iterator<Item = (String, PathBuf)> {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -46,10 +46,15 @@ fn entries(dir: impl AsRef<Path>) -> impl Iterator<Item = (String, PathBuf)> {
 
 /// The Touch Bar's USB device, resolved to its real sysfs path.
 pub fn find_usb(paths: &Paths) -> Option<PathBuf> {
+    find_product(paths, "8302")
+}
+
+/// Any of the T2's USB devices, by its Apple product id.
+pub fn find_product(paths: &Paths, product: &str) -> Option<PathBuf> {
     entries(paths.sysfs.join("bus/usb/devices"))
         .find(|(_, dev)| {
             read_trimmed(dev.join("idVendor")).as_deref() == Some("05ac")
-                && read_trimmed(dev.join("idProduct")).as_deref() == Some("8302")
+                && read_trimmed(dev.join("idProduct")).as_deref() == Some(product)
         })
         .and_then(|(_, dev)| dev.canonicalize().ok())
 }

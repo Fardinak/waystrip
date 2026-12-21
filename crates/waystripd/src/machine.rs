@@ -186,6 +186,8 @@ pub enum Action {
         pressed: bool,
     },
     Backlight(BacklightLevel),
+    /// In nits; 0 for none.
+    MinimumBrightness(u32),
     /// Start or stop reading the internal keyboard's Fn key.
     WatchFn(bool),
     Log(String),
@@ -600,8 +602,9 @@ impl Machine {
                 self.mirror(before);
             }
             ClientMsg::Key { .. } => {}
-            ClientMsg::Backlight { level } => {
+            ClientMsg::Backlight { level, min_nits } => {
                 if granted {
+                    self.out.extend(min_nits.map(Action::MinimumBrightness));
                     self.out.push(Action::Backlight(level));
                 }
             }
@@ -1831,10 +1834,25 @@ mod tests {
         h.connect(A);
         let dim = ClientMsg::Backlight {
             level: BacklightLevel::Dim,
+            min_nits: None,
         };
         assert!(h.msg(A, dim.clone()).is_empty());
         let mut h = H::granted(A);
         assert_eq!(h.msg(A, dim), vec![Action::Backlight(BacklightLevel::Dim)]);
+        let fixed = ClientMsg::Backlight {
+            level: BacklightLevel::On,
+            min_nits: Some(50),
+        };
+        assert_eq!(
+            h.msg(A, fixed.clone()),
+            vec![
+                Action::MinimumBrightness(50),
+                Action::Backlight(BacklightLevel::On)
+            ]
+        );
+        let mut h = H::ready();
+        h.connect(A);
+        assert!(h.msg(A, fixed).is_empty());
     }
 
     #[test]

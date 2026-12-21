@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
+use waystrip_proto::BacklightLevel;
 
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -14,6 +15,26 @@ pub struct Config {
     /// Extra environment for the shell; overrides our defaults.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    #[serde(default)]
+    pub backlight: Backlight,
+}
+
+#[derive(Debug, Default, Clone, Copy, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Backlight {
+    /// In nits; 0 for none. The panel can flash when it is dim.
+    #[serde(default)]
+    pub min_brightness: u32,
+}
+
+impl Backlight {
+    /// Dim is a tenth of the brightness, which would go below the minimum.
+    pub fn level(&self, asked: BacklightLevel) -> BacklightLevel {
+        match asked {
+            BacklightLevel::Dim if self.min_brightness > 0 => BacklightLevel::On,
+            level => level,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -146,6 +167,19 @@ mod tests {
         );
         assert!(parse("comand = []").is_err());
         assert_eq!(parse("").unwrap(), Config::default());
+    }
+
+    #[test]
+    fn minimum_brightness_replaces_dim() {
+        let unset = parse("").unwrap().backlight;
+        assert_eq!(unset.min_brightness, 0);
+        assert_eq!(unset.level(BacklightLevel::Dim), BacklightLevel::Dim);
+        let set = parse("[backlight]\nmin_brightness = 50").unwrap().backlight;
+        assert_eq!(set.min_brightness, 50);
+        assert_eq!(set.level(BacklightLevel::Dim), BacklightLevel::On);
+        assert_eq!(set.level(BacklightLevel::Off), BacklightLevel::Off);
+        assert!(parse("[backlight]\nmin_brightness = -1").is_err());
+        assert!(parse("[backlight]\nminimum = 50").is_err());
     }
 
     #[test]
