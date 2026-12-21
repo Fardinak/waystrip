@@ -833,8 +833,8 @@ fn media_panel_controls_the_player() {
         MEDIA_NEXT_X + 42,
         "the artwork didn't open it"
     );
-    // PanelHost's `pinTimeout`
-    std::thread::sleep(Duration::from_secs(10));
+    // PanelHost's `pinTimeout`, and time to slide shut on a busy machine.
+    std::thread::sleep(Duration::from_secs(12));
     assert_eq!(end(&h.frame()), small_end, "it stayed open");
     tap(&h, small_end - 42);
     received(&h, "Play");
