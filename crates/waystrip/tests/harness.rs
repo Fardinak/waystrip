@@ -67,11 +67,19 @@ struct Harness {
     ping: u64,
     /// `min_brightness` in the config.
     min_nits: u32,
+    /// Other processes to stop at the end: the private bus and its player.
+    helpers: Vec<Child>,
 }
 
 impl Harness {
     /// Starts waystrip in a private runtime dir. `config` is config.toml.
     fn start(config: Option<&str>) -> Harness {
+        Harness::start_with(config, None)
+    }
+
+    /// With `media`, a player is playing on the harness's session bus; its
+    /// items are the player's KEY=VALUE arguments (see fake-player.py).
+    fn start_with(config: Option<&str>, media: Option<&[&str]>) -> Harness {
         let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"));
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = runtime.join(format!("qwt-{}-{n}", std::process::id()));
@@ -92,10 +100,16 @@ impl Harness {
         bind(listener.as_raw_fd(), &UnixAddr::new(&session).unwrap()).unwrap();
         listen(&listener, Backlog::new(4).unwrap()).unwrap();
 
+        // The shell connects to the bus only once, as it starts.
+        let helpers = media.map_or_else(Vec::new, |args| play_media(&dir, args));
+
         let log = std::fs::File::create(dir.join("waystrip.log")).unwrap();
         let child = Command::new(env!("CARGO_BIN_EXE_waystrip"))
             .env("XDG_RUNTIME_DIR", &dir)
             .env("XDG_CONFIG_HOME", dir.join("config"))
+            // Its own bus, which only exists with `media`: what plays on the
+            // desktop would show on the bar and move its keys.
+            .env("DBUS_SESSION_BUS_ADDRESS", bus_address(&dir))
             .env("WAYSTRIP_DATA_DIR", repo().join("share/waystrip"))
             .env(waystrip_proto::SOCKET_ENV, &session)
             .env("WAYSTRIP_FAKE_DEVICES", "1")
@@ -113,7 +127,13 @@ impl Harness {
             touch: None,
             ping: 0,
             min_nits: 0,
+            helpers,
         }
+    }
+
+    /// The controls the player received, one per line.
+    fn player_log(&self) -> String {
+        std::fs::read_to_string(self.dir.join("player.log")).unwrap_or_default()
     }
 
     fn log(&self) -> String {
@@ -380,10 +400,59 @@ impl Drop for Harness {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+        for helper in self.helpers.iter_mut().rev() {
+            let _ = helper.kill();
+            let _ = helper.wait();
+        }
         if std::thread::panicking() {
             eprintln!("--- waystrip log ---\n{}", self.log());
         }
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn bus_address(dir: &Path) -> String {
+    format!("unix:path={}", dir.join("bus").display())
+}
+
+/// Starts a session bus and a playing media player on it.
+fn play_media(dir: &Path, args: &[&str]) -> Vec<Child> {
+    let config = dir.join("bus.conf");
+    std::fs::write(
+        &config,
+        format!(
+            r#"<busconfig><type>session</type><listen>{}</listen><policy context="default">
+            <allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/>
+            </policy></busconfig>"#,
+            bus_address(dir)
+        ),
+    )
+    .unwrap();
+    let bus = Command::new("dbus-daemon")
+        .arg(format!("--config-file={}", config.display()))
+        .arg("--nofork")
+        .spawn()
+        .unwrap();
+    wait_until("the bus", || dir.join("bus").exists());
+    let log = dir.join("player.log");
+    let player = Command::new("python3")
+        .arg(repo().join("crates/waystrip/tests/fake-player.py"))
+        .arg(&log)
+        .args(args)
+        .env("DBUS_SESSION_BUS_ADDRESS", bus_address(dir))
+        .spawn()
+        .unwrap();
+    wait_until("the player", || {
+        std::fs::read_to_string(&log).is_ok_and(|l| l.contains("ready"))
+    });
+    vec![bus, player]
+}
+
+fn wait_until(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -524,12 +593,16 @@ fn quickshell_harness() -> Option<Harness> {
         eprintln!("quickshell not installed; skipping");
         return None;
     }
-    let mut h = Harness::start(std::env::var("WAYSTRIP_TEST_CONFIG").ok().as_deref());
+    let h = Harness::start(std::env::var("WAYSTRIP_TEST_CONFIG").ok().as_deref());
+    Some(show_shell(h))
+}
+
+fn show_shell(mut h: Harness) -> Harness {
     h.accept();
     h.expect(ClientMsg::Acquire, Duration::from_secs(20));
     h.grant();
     h.wait_for_content(Duration::from_secs(10));
-    Some(h)
+    h
 }
 
 /// Centres of keys in the default shell (see share/waystrip/touchbar/shell.qml
@@ -673,6 +746,76 @@ fn slider_closes_on_a_tap_outside() {
         panic!("{left} pixels differ: the slider is still up");
     }
     h.quiet(Duration::from_millis(300));
+}
+
+/// The media panel's next key: 28 left of the closed strip, which has no
+/// play/pause key meanwhile. The keys are 84 wide and 3 apart.
+const MEDIA_NEXT_X: i32 = 2008 - 8 - (73 + 3 * 107) - 28 - 42;
+const MEDIA_PLAY_X: i32 = MEDIA_NEXT_X - 87;
+const MEDIA_PREVIOUS_X: i32 = MEDIA_PLAY_X - 87;
+
+/// What's playing shows with keys that control that player, a seek bar, and
+/// no second play/pause key; it goes away a while after pausing.
+#[test]
+#[ignore = "runs /usr/bin/quickshell"]
+fn media_panel_controls_the_player() {
+    let has_python = Command::new("python3")
+        .args(["-c", "from gi.repository import Gio"])
+        .status()
+        .is_ok_and(|s| s.success());
+    let has_bus = Command::new("dbus-daemon")
+        .arg("--version")
+        .output()
+        .is_ok();
+    if !have_quickshell() || !has_python || !has_bus {
+        eprintln!("needs quickshell, dbus-daemon and python-gobject; skipping");
+        return;
+    }
+    // Extra fields for the player, one per line, as for a screenshot.
+    let fields = std::env::var("WAYSTRIP_TEST_MEDIA").unwrap_or_default();
+    let fields: Vec<&str> = fields.lines().collect();
+    let mut h = show_shell(Harness::start_with(None, Some(&fields)));
+    std::thread::sleep(Duration::from_millis(700));
+    let (_, playing) = h.screenshot("touchbar-media.png");
+
+    let tap = |h: &Harness, x| {
+        h.touch_down(0, x, 30);
+        std::thread::sleep(Duration::from_millis(50));
+        h.touch_up(0);
+    };
+    let received = |h: &Harness, line: &str| {
+        wait_until(line, || h.player_log().lines().any(|l| l == line));
+    };
+    tap(&h, MEDIA_NEXT_X);
+    received(&h, "Next");
+    tap(&h, MEDIA_PREVIOUS_X);
+    received(&h, "Previous");
+
+    // Sliding past the groove's end seeks to the end, once the finger lifts.
+    h.touch_down(0, 1000, 30);
+    h.touch_move(0, 1100);
+    h.touch_move(0, 1280);
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!h.player_log().contains("SetPosition"), "seeked too early");
+    h.touch_up(0);
+    received(&h, "SetPosition /track/1 240000000");
+
+    tap(&h, MEDIA_PLAY_X);
+    received(&h, "Pause");
+    std::thread::sleep(Duration::from_millis(700));
+    let (_, paused) = h.screenshot("touchbar-media-paused.png");
+    assert_ne!(playing, paused);
+    // All of that went to the player, not out as keys.
+    h.quiet(Duration::from_millis(300));
+
+    // NowPlaying's `linger`, then the panel is gone and the key is back.
+    std::thread::sleep(Duration::from_secs(8));
+    let (_, gone) = h.screenshot("touchbar-media-gone.png");
+    let lit = (0..gone.len())
+        .filter(|&i| (400..1450).contains(&(i % WIDTH)) && gone[i] & 0xffffff != 0)
+        .count();
+    assert_eq!(lit, 0, "the panel is still there");
+    h.tap_expect(PLAYPAUSE_X, KEY_PLAYPAUSE);
 }
 
 #[test]

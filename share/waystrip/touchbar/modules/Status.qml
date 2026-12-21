@@ -7,7 +7,10 @@ import qs.components
 Item {
     readonly property var battery: UPower.displayDevice
 
+    implicitWidth: content.implicitWidth
+
     Row {
+        id: content
         anchors.verticalCenter: parent.verticalCenter
         spacing: 22
 
