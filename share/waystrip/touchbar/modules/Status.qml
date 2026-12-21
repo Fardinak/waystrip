@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.UPower
+import qs.components
 
 // The date and time, and the battery when there is one.
 Item {
@@ -30,27 +31,13 @@ Item {
                 font.pixelSize: 20
             }
 
-            // Drawn, not a font glyph, so it never goes missing.
-            Item {
+            BatteryIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 40; height: 20
-                Rectangle {
-                    id: outline
-                    width: 36; height: 20; radius: 5
-                    color: "transparent"
-                    border.color: "#8e8e93"; border.width: 2
-                    Rectangle {
-                        x: 4; y: 4; height: 12; radius: 2
-                        width: Math.max(2, (outline.width - 8) * battery.percentage)
-                        color: battery.percentage <= 0.2 && battery.state !== UPowerDeviceState.Charging ? "#ff453a" : "white"
-                    }
-                }
-                Rectangle {
-                    anchors.left: outline.right; anchors.leftMargin: 1
-                    anchors.verticalCenter: outline.verticalCenter
-                    width: 3; height: 8; radius: 1.5
-                    color: "#8e8e93"
-                }
+                // Rounded like the text, so the colours change with it.
+                // Batteries report full a few percent early.
+                level: full ? 1 : Math.round(battery.percentage * 100) / 100
+                charging: battery.state === UPowerDeviceState.Charging
+                full: battery.state === UPowerDeviceState.FullyCharged && !UPower.onBattery
             }
         }
     }
