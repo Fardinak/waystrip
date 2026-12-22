@@ -7,6 +7,9 @@ Item {
     id: row
 
     property bool showStatus: true
+    property bool emoji: false
+    property bool suggestions: false
+    property string languages: "en_US"
 
     Status {
         id: status
@@ -28,6 +31,7 @@ Item {
                   right: parent.right; rightMargin: controls.collapsedWidth + 28 }
 
         MediaPanel { priority: 1 }
+        WritingPanel { emoji: row.emoji; suggestions: row.suggestions; languages: row.languages }
     }
 
     ControlStrip {

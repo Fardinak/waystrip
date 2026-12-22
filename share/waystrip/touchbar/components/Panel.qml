@@ -20,6 +20,8 @@ Item {
     // Asks for the space whatever the priorities, and gives it back.
     signal expand()
     signal collapse()
+    // In use again: another panel no longer keeps the space it was tapped for.
+    signal used()
 
     height: parent?.height ?? 0
     enabled: shown

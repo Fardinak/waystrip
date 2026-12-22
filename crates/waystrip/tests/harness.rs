@@ -843,6 +843,128 @@ fn media_panel_controls_the_player() {
     h.quiet(Duration::from_millis(300));
 }
 
+/// Centres of the default shell's idle keys that are `width` wide.
+fn keys_of_width(frame: &[u32], width: usize) -> Vec<i32> {
+    // Below the labels, above the rounded corners.
+    let row = &frame[WIDTH * 44..WIDTH * 45];
+    let mut keys = Vec::new();
+    let mut x = 0;
+    while x < WIDTH {
+        let run = row[x..]
+            .iter()
+            .take_while(|&&p| p & 0xffffff == 0x2c2c2e)
+            .count();
+        if run == width {
+            keys.push((x + run / 2) as i32);
+        }
+        x += run.max(1);
+    }
+    keys
+}
+
+#[test]
+#[ignore = "runs /usr/bin/quickshell"]
+fn writing_panel_offers_words_and_emoji() {
+    let has_python = Command::new("python3").arg("--version").output().is_ok();
+    if !have_quickshell() || !has_python {
+        eprintln!("needs quickshell and python3; skipping");
+        return;
+    }
+    // The default shell with both turned on, and a text field of our own.
+    let bar = std::env::temp_dir().join(format!("waystrip-writing-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&bar);
+    let copied = Command::new("cp")
+        .arg("-r")
+        .arg(repo().join("share/waystrip/touchbar"))
+        .arg(&bar)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    std::fs::copy(
+        repo().join("crates/waystrip/tests/fake-text-input.py"),
+        bar.join("scripts/text-input.py"),
+    )
+    .unwrap();
+    let shell = std::fs::read_to_string(bar.join("shell.qml")).unwrap();
+    let on = shell
+        .replace("bool emoji: false", "bool emoji: true")
+        .replace("bool suggestions: false", "bool suggestions: true");
+    assert_ne!(shell, on);
+    std::fs::write(bar.join("shell.qml"), on).unwrap();
+
+    let field = bar.join("field");
+    let set = |typed: bool, mode: &str, word: &str, items: &str| {
+        let line = format!(
+            r#"{{"type":"field","id":7,"active":true,"suggests":true,"typed":{typed},"mode":"{mode}","word":"{word}","items":[{items}]}}"#
+        );
+        // Never seen half written.
+        std::fs::write(bar.join("field.new"), line + "\n").unwrap();
+        std::fs::rename(bar.join("field.new"), &field).unwrap();
+        std::thread::sleep(Duration::from_millis(900));
+    };
+    let told = |line: &str| {
+        wait_until(line, || {
+            std::fs::read_to_string(bar.join("field.log"))
+                .is_ok_and(|log| log.lines().any(|l| l == line))
+        });
+    };
+    std::fs::write(&field, "").unwrap();
+    let mut h = show_shell(Harness::start(Some(&format!(
+        "command = [\"quickshell\", \"-p\", \"{0}/shell.qml\"]\n[env]\n\
+         WAYSTRIP_DESKTOP_WAYLAND_DISPLAY = \"{0}/field\"\nXDG_STATE_HOME = \"{0}/state\"\n",
+        bar.display()
+    ))));
+    let tap = |h: &Harness, x| {
+        h.touch_down(0, x, 30);
+        std::thread::sleep(Duration::from_millis(50));
+        h.touch_up(0);
+    };
+
+    // Nothing without a text field.
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(keys_of_width(&h.frame(), 180).is_empty());
+    let keys = keys_of_width(&h.frame(), 104).len();
+
+    set(true, "next", "", r#""seeing","the","it""#);
+    let (_, next) = h.screenshot("touchbar-words.png");
+    let words = keys_of_width(&next, 180);
+    assert_eq!(words.len(), 3);
+    let shown = keys_of_width(&next, 104);
+    assert_eq!(shown.len(), keys + 1);
+    // The likeliest is in the middle.
+    tap(&h, words[1]);
+    told(r#"{"type":"choose","id":7,"text":"seeing"}"#);
+
+    // The box stays where it is, however many there are.
+    set(true, "complete", "wh", r#""what""#);
+    assert_eq!(keys_of_width(&h.frame(), 180), words);
+
+    set(true, "fix", "tommorow", r#""tomorrow","morrow""#);
+    h.screenshot("touchbar-fix.png");
+    tap(&h, words[1]);
+    told(r#"{"type":"choose","id":7,"text":"tomorrow"}"#);
+    tap(&h, words[0]);
+    told(r#"{"type":"keep","id":7}"#);
+
+    let emoji = shown[shown.iter().position(|&x| x > words[2]).unwrap()];
+    tap(&h, emoji);
+    std::thread::sleep(Duration::from_millis(900));
+    let (_, grid) = h.screenshot("touchbar-emoji.png");
+    assert!(keys_of_width(&grid, 180).is_empty());
+    // Left of where the words were is within the grid, whatever the date's width.
+    tap(&h, words[0]);
+    wait_until("an emoji", || {
+        std::fs::read_to_string(bar.join("field.log"))
+            .is_ok_and(|log| log.contains(r#""type":"insert""#))
+    });
+    // The same key closes it.
+    tap(&h, emoji);
+    std::thread::sleep(Duration::from_millis(900));
+    assert_eq!(keys_of_width(&h.frame(), 180), words);
+    h.quiet(Duration::from_millis(300));
+    let _ = std::fs::remove_dir_all(&bar);
+}
+
 #[test]
 #[ignore = "runs /usr/bin/quickshell"]
 fn killed_shell_restarts_then_crash_loop_releases() {
