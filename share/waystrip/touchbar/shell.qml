@@ -40,9 +40,6 @@ ShellRoot {
 
         Item {
             anchors.fill: parent
-            anchors.margins: 4
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
 
             // Only on Macs without a physical Esc key.
             Key {

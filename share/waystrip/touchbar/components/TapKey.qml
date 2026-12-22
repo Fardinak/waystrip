@@ -18,7 +18,7 @@ Rectangle {
     signal tapped()
 
     implicitWidth: 104
-    implicitHeight: 52
+    implicitHeight: 60
     radius: 10
     color: key.down ? "#6e6e73" : "#2c2c2e"
     Behavior on color { ColorAnimation { duration: key.down ? 0 : 160 } }

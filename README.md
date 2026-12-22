@@ -301,7 +301,7 @@ import qs.services
 BacklightLevel { id: screen; minimum: 0.01 }
 
 LevelSlider {
-    width: 460; height: 52
+    width: 460; height: 60
     value: screen.value
     icon: screen.icon
     onMoved: v => screen.set(v)
