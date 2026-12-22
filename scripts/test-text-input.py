@@ -180,6 +180,15 @@ class TextInputTests(unittest.TestCase):
         for text, after in ("I am thinking ", ""), ("I am thinking.", ""), ("I am think", "ing"):
             self.assertEqual(desktop.write(text, after)["query"], "")
 
+    def test_emoji_for_words_with_apostrophes_marks_and_joiners(self):
+        desktop = Desktop(self)
+        desktop.enter()
+        for text in "at three o'clock", "at three o’clock":
+            self.assertIn("🕒", desktop.write(text)["emoji"])
+        for word in "हिन्दी", "آتش‌نشانی", "क्‍ष":
+            self.assertEqual(desktop.write("x " + word)["query"], word)
+        self.assertEqual(desktop.write("x हिन", "्दी")["query"], "")
+
     def test_not_in_terminals(self):
         desktop = Desktop(self, "--suggest", window=("kitty", "~"))
         desktop.event(6, 0)

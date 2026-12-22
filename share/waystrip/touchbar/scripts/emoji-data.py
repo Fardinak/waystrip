@@ -10,14 +10,16 @@ It changes the copy of the bar it is in. The bar reloads by itself.
 emoji.json          the emoji, without skin tones, by category
 emoji-words/LANG.tsv
                     EMOJI <tab> NAME <tab> KEYWORDS <tab> MORE KEYWORDS, in
-                    lower case, words separated by spaces. The name and
-                    keywords are from Unicode's CLDR annotations, the others
-                    (English only) from muan/emojilib.
+                    lower case, words separated by spaces, with ' for
+                    apostrophes. The name and keywords are from Unicode's
+                    CLDR annotations, the others (English only) from
+                    muan/emojilib.
 """
 
 import json
 import re
 import sys
+import unicodedata
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -62,11 +64,27 @@ def emoji_groups(text):
     return [g for g in groups if g["emoji"]]
 
 
+# Kept inside a word, though not at its ends: apostrophes, and the joiners
+# Persian and Indic scripts write within words.
+JOINERS = "'\u200c\u200d"
+
+
+def word_character(c):
+    """Letters, digits and the marks Python's \\w leaves out, such as Hindi's
+    vowel signs."""
+    return c.isalnum() or c in JOINERS or unicodedata.category(c).startswith("M")
+
+
 def words_of(phrases):
+    """Their words, once each, with one kind of apostrophe, as typed words
+    are looked up."""
     seen = {}
     for phrase in phrases:
-        for word in re.findall(r"[^\W_]+(?:['’][^\W_]+)*", phrase.lower()):
-            seen[word] = True
+        text = "".join(c if word_character(c) else " " for c in phrase.lower().replace("’", "'"))
+        for word in text.split():
+            word = word.strip(JOINERS)
+            if word:
+                seen[word] = True
     return list(seen)
 
 
