@@ -3,18 +3,17 @@ import qs.components
 import qs.services
 
 // What's playing: artwork, title and artist over a bar to seek with, and
-// the playback keys. Only there while something plays (see services/NowPlaying).
-// Unlike the media keys, these act on the player shown.
-Item {
+// the playback keys. Only there while something plays or was just paused (see
+// services/NowPlaying). Small, it's the artwork, which opens it, and
+// play/pause. Unlike the media keys, these act on the player shown.
+Panel {
     id: panel
 
     readonly property var player: media.player
-    property bool shown: true
 
-    enabled: shown && player !== null
-    opacity: enabled ? 1 : 0
-    visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: 160 } }
+    active: player !== null
+    wantsFull: media.current
+    miniWidth: 171
 
     NowPlaying { id: media }
     SourceIcon { id: origin; player: media.player }
@@ -38,13 +37,14 @@ Item {
             id: seek
             anchors { left: art.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             player: panel.player
+            opacity: panel.full ? 1 : 0
             visible: (player?.lengthSupported ?? false) && length > 0
         }
 
         Item {
             id: art
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: height
+            width: panel.full ? height : 84
             clip: true
 
             // Without artwork the source's icon takes its place.
@@ -63,11 +63,18 @@ Item {
                 id: cover
                 anchors.fill: parent
                 source: panel.player?.trackArtUrl ?? ""
-                sourceSize: Qt.size(width, height)
+                sourceSize: Qt.size(84, 84)
                 fillMode: Image.PreserveAspectCrop
                 clip: true
                 asynchronous: true
                 retainWhileLoading: true
+            }
+            // How far it is, while there is no seek bar.
+            Rectangle {
+                visible: !panel.full && seek.visible
+                anchors.bottom: parent.bottom
+                width: parent.width * seek.progress; height: 4
+                color: "white"
             }
             // Rounds the left corners by covering them with the bar's black:
             // it is drawn in software, which has no masks. The right side is
@@ -92,9 +99,11 @@ Item {
                 smooth: true
                 mipmap: true
             }
+            TapHandler { enabled: !panel.full; onTapped: panel.expand() }
         }
 
         Column {
+            visible: panel.full
             anchors { left: art.right; leftMargin: 16; right: parent.right
                       rightMargin: (seek.visible ? seek.timesWidth : 0) + 18
                       verticalCenter: parent.verticalCenter }
@@ -135,16 +144,19 @@ Item {
         }
 
         MediaKey {
+            visible: panel.full
             icon: "previous"
             enabled: panel.player?.canGoPrevious ?? false
             onTapped: panel.player.previous()
         }
         MediaKey {
             icon: panel.player?.isPlaying ? "pause" : "play"
+            last: !panel.full
             enabled: panel.player?.canTogglePlaying ?? false
             onTapped: panel.player.togglePlaying()
         }
         MediaKey {
+            visible: panel.full
             icon: "next"
             last: true
             enabled: panel.player?.canGoNext ?? false

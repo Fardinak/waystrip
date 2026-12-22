@@ -124,11 +124,15 @@ one on macOS:
 - While media plays, the space in the middle shows it: artwork, title and
   artist, and previous, play/pause and next. The background fills up as the
   track plays; touch it or slide on it to seek. All of these control the player
-  shown, over MPRIS. The strip leaves out its own play/pause
-  key meanwhile. The panel goes away 8 seconds after you pause (`linger` in
-  `services/NowPlaying.qml`).
+  shown, over MPRIS.
 
   ![A track playing](docs/images/media.png)
+
+  8 seconds after you pause, it shrinks to the artwork and a play key. Tap the
+  artwork to open it again. It goes away after 10 minutes, or when the player
+  closes (`linger` and `keep` in `services/NowPlaying.qml`).
+
+  ![A paused track](docs/images/media-small.png)
 
   The app's icon sits on the artwork, or takes its place when there is none.
   For a browser tab it is the site's own icon, read from the ones Firefox, Zen
@@ -228,12 +232,13 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/SliderKey.qml` | A key that drives a control strip's slider when you slide on it |
 | `components/Icon.qml` | An icon from `icons/`, by name |
 | `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full`; `upright` stands it on end |
+| `components/PanelHost.qml`, `components/Panel.qml` | Share a space between panels of your own: the one with the highest `priority` gets it, the others shrink to `miniWidth`. A panel sets `active` while it has something to show, lays itself out by `full`, and calls `expand()` when tapped |
 | `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
-| `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has just paused |
+| `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has paused within 10 minutes; `current` until 8 seconds after |
 | `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` |
 | `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
 | `services/BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
-| `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with `MediaPanel` and `ControlStrip`, and `FnRow` |
+| `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with its panels (`MediaPanel`) and `ControlStrip`, and `FnRow` |
 
 A brightness slider of your own, for example:
 

@@ -607,15 +607,21 @@ fn show_shell(mut h: Harness) -> Harness {
 
 /// Centres of keys in the default shell (see share/waystrip/touchbar/shell.qml
 /// and modules/ControlStrip.qml). Closed, the strip ends with the chevron, brightness,
-/// keyboard backlight, play/pause and volume keys, 104 wide and 3 apart; open,
-/// it ends with volume up.
-const PLAYPAUSE_X: i32 = 2008 - 8 - 52 - 107;
-const CHEVRON_X: i32 = 2008 - 8 - 4 * 107 - 73 / 2;
+/// keyboard backlight and volume keys, 104 wide and 3 apart; open, it ends
+/// with volume up.
+const CHEVRON_X: i32 = 2008 - 8 - 3 * 107 - 73 / 2;
+const BRIGHTNESS_X: i32 = 2008 - 8 - 52 - 2 * 107;
 const OPEN_VOLUMEUP_X: i32 = 2008 - 8 - 52;
 const OPEN_CLOSE_X: i32 = 8 + 40;
 /// After the 80 wide close key and one of the five equal gaps, (1992 - 1242) / 5.
 const OPEN_SCREENSHOT_X: i32 = 8 + 80 + 150 + 52;
-const BRIGHTNESS_X: i32 = 2008 - 8 - 52 - 3 * 107;
+/// The three volume keys, a gap and next come after it.
+const OPEN_PLAYPAUSE_X: i32 = OPEN_VOLUMEUP_X - 2 * 107 - 104 - 150 - 107;
+fn open_strip(h: &Harness) {
+    h.touch_down(0, CHEVRON_X, 30);
+    h.touch_up(0);
+    std::thread::sleep(Duration::from_millis(700));
+}
 fn f_key_x(n: i32) -> i32 {
     let left = 8;
     let width = (2008 - 8 - left - 11 * 8) as f64 / 12.0;
@@ -636,10 +642,16 @@ fn default_shell_renders_and_sends_keys() {
     let (_, normal) = h.screenshot("touchbar-normal.png");
     h.ping();
 
-    h.tap_expect(PLAYPAUSE_X, KEY_PLAYPAUSE);
+    // The chevron opens the control strip.
+    open_strip(&h);
+    let (_, open) = h.screenshot("touchbar-open.png");
+    assert_ne!(normal, open, "the chevron did not open the strip");
+    h.tap_expect(OPEN_VOLUMEUP_X, KEY_VOLUMEUP);
+    h.tap_expect(OPEN_SCREENSHOT_X, KEY_PRINT);
+    h.tap_expect(OPEN_PLAYPAUSE_X, KEY_PLAYPAUSE);
 
     // Sliding off a key releases it; the drag stays with the surface.
-    h.touch_down(1, PLAYPAUSE_X, 30);
+    h.touch_down(1, OPEN_PLAYPAUSE_X, 30);
     h.expect(
         ClientMsg::Key {
             code: KEY_PLAYPAUSE,
@@ -661,15 +673,15 @@ fn default_shell_renders_and_sends_keys() {
     h.send(&ServerMsg::Fn { pressed: true }, &[]);
     std::thread::sleep(Duration::from_millis(700));
     let (_, function) = h.screenshot("touchbar-fn.png");
-    assert_ne!(normal, function, "Fn did not change the row");
+    assert_ne!(open, function, "Fn did not change the row");
     h.tap_expect(f_key_x(1), KEY_F1);
     h.tap_expect(f_key_x(12), KEY_F12);
     h.send(&ServerMsg::Fn { pressed: false }, &[]);
     std::thread::sleep(Duration::from_millis(700));
-    h.tap_expect(PLAYPAUSE_X, KEY_PLAYPAUSE);
+    h.tap_expect(OPEN_PLAYPAUSE_X, KEY_PLAYPAUSE);
 
     // A held key is released when the display goes away; nothing more is sent.
-    h.touch_down(0, PLAYPAUSE_X, 30);
+    h.touch_down(0, OPEN_PLAYPAUSE_X, 30);
     h.expect(
         ClientMsg::Key {
             code: KEY_PLAYPAUSE,
@@ -681,10 +693,7 @@ fn default_shell_renders_and_sends_keys() {
     std::thread::sleep(Duration::from_millis(500));
     h.grant();
     let again = h.wait_for_content(Duration::from_secs(5));
-    let differing: Vec<usize> = (0..again.len())
-        // The clock and battery may change meanwhile.
-        .filter(|&i| i % WIDTH >= 340 && again[i] != normal[i])
-        .collect();
+    let differing: Vec<usize> = (0..again.len()).filter(|&i| again[i] != open[i]).collect();
     if let (Some(first), Some(last)) = (differing.first(), differing.last()) {
         h.screenshot("touchbar-regrant.png");
         panic!(
@@ -696,17 +705,11 @@ fn default_shell_renders_and_sends_keys() {
     }
     h.quiet(Duration::from_millis(500));
 
-    // The chevron opens the control strip; its keys send keys too.
-    h.touch_down(0, CHEVRON_X, 30);
-    h.touch_up(0);
-    std::thread::sleep(Duration::from_millis(700));
-    let (_, open) = h.screenshot("touchbar-open.png");
-    assert_ne!(normal, open, "the chevron did not open the strip");
-    h.tap_expect(OPEN_VOLUMEUP_X, KEY_VOLUMEUP);
-    h.tap_expect(OPEN_SCREENSHOT_X, KEY_PRINT);
     h.touch_down(0, OPEN_CLOSE_X, 30);
     h.touch_up(0);
     h.quiet(Duration::from_millis(700));
+    let closed = h.frame();
+    assert_ne!(open, closed, "the strip did not close");
 }
 
 /// Tapping the brightness key shows its slider; a tap anywhere else on the bar
@@ -748,14 +751,13 @@ fn slider_closes_on_a_tap_outside() {
     h.quiet(Duration::from_millis(300));
 }
 
-/// The media panel's next key: 28 left of the closed strip, which has no
-/// play/pause key meanwhile. The keys are 84 wide and 3 apart.
+/// The media panel's next key: 28 left of the closed strip. The keys are 84 wide and 3 apart.
 const MEDIA_NEXT_X: i32 = 2008 - 8 - (73 + 3 * 107) - 28 - 42;
 const MEDIA_PLAY_X: i32 = MEDIA_NEXT_X - 87;
 const MEDIA_PREVIOUS_X: i32 = MEDIA_PLAY_X - 87;
 
-/// What's playing shows with keys that control that player, a seek bar, and
-/// no second play/pause key; it goes away a while after pausing.
+/// What's playing shows with keys that control that player and a seek bar; a
+/// while after pausing it shrinks to the artwork and play/pause.
 #[test]
 #[ignore = "runs /usr/bin/quickshell"]
 fn media_panel_controls_the_player() {
@@ -808,14 +810,37 @@ fn media_panel_controls_the_player() {
     // All of that went to the player, not out as keys.
     h.quiet(Duration::from_millis(300));
 
-    // NowPlaying's `linger`, then the panel is gone and the key is back.
+    // Where the panel ends, left of the control strip.
+    let end = |frame: &[u32]| {
+        (0..frame.len())
+            .filter(|&i| i % WIDTH < MEDIA_NEXT_X as usize + 50 && frame[i] & 0xffffff != 0)
+            .map(|i| i % WIDTH)
+            .max()
+            .unwrap() as i32
+            + 1
+    };
+    assert_eq!(end(&paused), MEDIA_NEXT_X + 42);
+    // NowPlaying's `linger`, then only the artwork and play/pause are left.
     std::thread::sleep(Duration::from_secs(8));
-    let (_, gone) = h.screenshot("touchbar-media-gone.png");
-    let lit = (0..gone.len())
-        .filter(|&i| (400..1450).contains(&(i % WIDTH)) && gone[i] & 0xffffff != 0)
-        .count();
-    assert_eq!(lit, 0, "the panel is still there");
-    h.tap_expect(PLAYPAUSE_X, KEY_PLAYPAUSE);
+    let (_, small) = h.screenshot("touchbar-media-small.png");
+    let small_end = end(&small);
+    assert!(small_end < 700, "the panel still ends at {small_end}");
+    // The artwork opens it for a while, although nothing plays.
+    tap(&h, small_end - 87 - 42);
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(
+        end(&h.frame()),
+        MEDIA_NEXT_X + 42,
+        "the artwork didn't open it"
+    );
+    // PanelHost's `pinTimeout`, and time to slide shut on a busy machine.
+    std::thread::sleep(Duration::from_secs(12));
+    assert_eq!(end(&h.frame()), small_end, "it stayed open");
+    tap(&h, small_end - 42);
+    received(&h, "Play");
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(end(&h.frame()), MEDIA_NEXT_X + 42, "playing didn't open it");
+    h.quiet(Duration::from_millis(300));
 }
 
 #[test]
@@ -883,7 +908,8 @@ fn stopped_shell_is_detected_and_replaced() {
     h.ping();
     // It maps again (Acquire is still in force; maybe re-sent after a release).
     std::thread::sleep(Duration::from_secs(2));
-    h.tap_expect(PLAYPAUSE_X, KEY_PLAYPAUSE);
+    open_strip(&h);
+    h.tap_expect(OPEN_PLAYPAUSE_X, KEY_PLAYPAUSE);
 }
 
 #[test]
