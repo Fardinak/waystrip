@@ -597,6 +597,22 @@ fn quickshell_harness() -> Option<Harness> {
     Some(show_shell(h))
 }
 
+fn can_play_media() -> bool {
+    let has_python = Command::new("python3")
+        .args(["-c", "from gi.repository import Gio"])
+        .status()
+        .is_ok_and(|s| s.success());
+    let has_bus = Command::new("dbus-daemon")
+        .arg("--version")
+        .output()
+        .is_ok();
+    if !have_quickshell() || !has_python || !has_bus {
+        eprintln!("needs quickshell, dbus-daemon and python-gobject; skipping");
+        return false;
+    }
+    true
+}
+
 fn show_shell(mut h: Harness) -> Harness {
     h.accept();
     h.expect(ClientMsg::Acquire, Duration::from_secs(20));
@@ -768,16 +784,7 @@ const MEDIA_PREVIOUS_X: i32 = MEDIA_PLAY_X - 87;
 #[test]
 #[ignore = "runs /usr/bin/quickshell"]
 fn media_panel_controls_the_player() {
-    let has_python = Command::new("python3")
-        .args(["-c", "from gi.repository import Gio"])
-        .status()
-        .is_ok_and(|s| s.success());
-    let has_bus = Command::new("dbus-daemon")
-        .arg("--version")
-        .output()
-        .is_ok();
-    if !have_quickshell() || !has_python || !has_bus {
-        eprintln!("needs quickshell, dbus-daemon and python-gobject; skipping");
+    if !can_play_media() {
         return;
     }
     // Extra fields for the player, one per line, as for a screenshot.
@@ -848,6 +855,129 @@ fn media_panel_controls_the_player() {
     std::thread::sleep(Duration::from_millis(700));
     assert_eq!(end(&h.frame()), MEDIA_NEXT_X + 42, "playing didn't open it");
     h.quiet(Duration::from_millis(300));
+}
+
+/// Images for a pretend clip: `frames` in `colors`, below each other.
+fn write_clip(path: &Path, width: usize, colors: &[u32]) {
+    let file = std::fs::File::create(path).unwrap();
+    let mut encoder = png::Encoder::new(file, width as u32, (HEIGHT * colors.len()) as u32);
+    encoder.set_color(png::ColorType::Rgb);
+    let rgb: Vec<u8> = colors
+        .iter()
+        .flat_map(|c| {
+            std::iter::repeat_n([(c >> 16) as u8, (c >> 8) as u8, *c as u8], width * HEIGHT)
+        })
+        .flatten()
+        .collect();
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&rgb).unwrap();
+}
+
+/// Spotify's clip plays behind the bar, stops with the music, and is gone in
+/// the power saver profile.
+#[test]
+#[ignore = "runs /usr/bin/quickshell"]
+fn spotify_clip_plays_behind_the_bar() {
+    if !can_play_media() {
+        return;
+    }
+    const COLORS: [u32; 2] = [0x993311, 0x113399];
+    let bar = std::env::temp_dir().join(format!("waystrip-canvas-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&bar);
+    let copied = Command::new("cp")
+        .arg("-r")
+        .arg(repo().join("share/waystrip/touchbar"))
+        .arg(&bar)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    write_clip(&bar.join("1280.png"), 1280, &COLORS);
+    write_clip(&bar.join("2008.png"), 2008, &COLORS);
+    // Finds the clip at once, and logs what it was asked for.
+    std::fs::write(
+        bar.join("scripts/canvas.py"),
+        format!(
+            "import json, sys\nopen('{0}/asked.log', 'a').write(' '.join(sys.argv[1:]) + '\\n')\n\
+             print(json.dumps({{w: {{'path': f'{0}/{{w}}.png', 'frames': 2}} for w in ('1280', '2008')}}))\n",
+            bar.display()
+        ),
+    )
+    .unwrap();
+    let shell = std::fs::read_to_string(bar.join("shell.qml")).unwrap();
+    let on = shell.replace("canvasMode: \"off\"", "canvasMode: \"full\"");
+    assert_ne!(shell, on);
+    std::fs::write(bar.join("shell.qml"), on).unwrap();
+
+    // The private bus is the system bus too, for a power profile of our own.
+    let config = format!(
+        "command = [\"sh\", \"-c\", \"DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS \
+         exec quickshell -p {}/shell.qml\"]\n",
+        bar.display()
+    );
+    let track = "track=/com/spotify/track/aaaaaaaaaaaaaaaaaaaaaa";
+    let mut h = Harness::start_with(Some(&config), Some(&[track]));
+    let profile = bar.join("profile");
+    let mut daemon = Command::new("python3")
+        .arg(repo().join("crates/waystrip/tests/fake-power-profiles.py"))
+        .arg(&profile)
+        .env("DBUS_SESSION_BUS_ADDRESS", bus_address(&h.dir))
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    BufReader::new(daemon.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert_eq!(ready, "ready\n");
+    h.helpers.push(daemon);
+    let h = show_shell(h);
+
+    // Which of the frames show during a second.
+    let seen = |h: &Harness| {
+        let mut seen = [false; 2];
+        for _ in 0..50 {
+            let frame = h.frame();
+            for (seen, color) in seen.iter_mut().zip(COLORS) {
+                *seen |= frame.iter().filter(|&&p| p & 0xffffff == color).count() > 1000;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        seen
+    };
+    std::thread::sleep(Duration::from_millis(500));
+    h.screenshot("touchbar-canvas.png");
+    assert_eq!(seen(&h), [true, true], "the clip doesn't play");
+    let asked = std::fs::read_to_string(bar.join("asked.log")).unwrap();
+    assert!(asked.starts_with("aaaaaaaaaaaaaaaaaaaaaa "), "{asked}");
+    assert!(asked.ends_with(" 15 1280x60 2008x60\n"), "{asked}");
+
+    let tap = |x| {
+        h.touch_down(0, x, 30);
+        std::thread::sleep(Duration::from_millis(50));
+        h.touch_up(0);
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    tap(MEDIA_PLAY_X);
+    let paused = seen(&h);
+    assert_ne!(paused[0], paused[1], "one frame stays while paused");
+    tap(MEDIA_PLAY_X);
+    assert_eq!(seen(&h), [true, true], "it doesn't go on");
+
+    std::fs::write(&profile, "power-saver").unwrap();
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(seen(&h), [false, false], "the clip shows in power saver");
+    let lookups = || {
+        std::fs::read_to_string(bar.join("asked.log"))
+            .unwrap()
+            .lines()
+            .count()
+    };
+    assert_eq!(lookups(), 1);
+    std::fs::write(&profile, "balanced").unwrap();
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(seen(&h), [true, true], "the clip didn't come back");
+    drop(h);
+    let _ = std::fs::remove_dir_all(&bar);
 }
 
 /// Centres of the default shell's idle keys that are `width` wide.

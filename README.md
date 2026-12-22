@@ -140,6 +140,47 @@ one on macOS:
   with other browsers, it is the browser's icon. Artwork given as a web address,
   as Spotify does, is downloaded.
 
+### Spotify clips
+
+Off by default. Spotify has a short looping clip, its Canvas, for many tracks.
+Set `canvasMode` at the top of `shell.qml`, in
+[your own copy of the bar](#writing-your-own-bar), to play it on the Touch Bar:
+
+- `"full"`: behind the whole bar.
+
+  ![A clip behind the whole bar](docs/images/canvas-full.gif)
+
+- `"bar"`: behind the seek bar.
+
+  ![A clip behind the seek bar](docs/images/canvas-bar.gif)
+
+It needs the Spotify app (the Flatpak or a native package), `python3` and
+`ffmpeg`, and the `"strip"` layout.
+
+- `canvasFps` sets the frames per second, 1 to 30. On a MacBookPro16,2 the shell
+  and `waystrip` together took this much of one CPU core:
+
+  | | 15 fps (default) | 30 fps |
+  |---|---|---|
+  | `"bar"` | 3.4% | 6.3% |
+  | `"full"` | 6% | 10% |
+
+  Without a clip it was 0.3%. Memory use goes up by up to about 100 MB.
+- It is off in the power saver profile of power-profiles-daemon, and holds still
+  while the music is paused.
+- The clip's address is read from the data the Spotify app keeps on disk, and the
+  clip is then downloaded from Spotify, without your account. That data is
+  Spotify's own and undocumented, so an update of the app may stop this from
+  working. The bar then looks as it does without a clip.
+- A new clip took 3 to 11 seconds to show, one seen before a moment. The last
+  30 or so are kept, in Quickshell's cache folder.
+
+To switch while the bar runs, until it reloads:
+
+```sh
+qs -p ~/.config/quickshell/touchbar ipc --any-display call canvas set full   # or bar, off
+```
+
 ### Emoji and word suggestions
 
 Off by default. Set `emoji`, and `suggestions` too if you want them, to `true`
@@ -288,7 +329,7 @@ Its parts can be reused in your own bar. Import a folder with
 
 | File | What it is |
 |---|---|
-| `shell.qml` | The window, and the `layout`, `showStatus`, `emoji`, `suggestions` and `languages` switches |
+| `shell.qml` | The window, and the `layout`, `showStatus`, `emoji`, `suggestions`, `languages`, `canvasMode` and `canvasFps` switches |
 | `Strip.qml` | The helper singleton above |
 | `components/Key.qml` | A key that holds a Linux key while touched |
 | `components/TapKey.qml` | A key-shaped button with an `icon` or a `label` that runs QML when tapped (`onTapped`) |
@@ -300,6 +341,8 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/PanelHost.qml`, `components/Panel.qml` | Share a space between panels of your own: the one with the highest `priority` gets it, the others shrink to `miniWidth`. A panel sets `active` while it has something to show, lays itself out by `full`, and calls `expand()` when tapped |
 | `components/EmojiGrid.qml` | The row of emoji, in sections; `picked(emoji, found)` on a tap, `found` if it was found for the word being typed. `use(emoji)` counts a use, `rank(list)` puts the most used first |
 | `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
+| `components/CanvasClip.qml` | The current frame of a Spotify clip: `sheet` is `SpotifyCanvas.barClip` or `fullClip` |
+| `services/SpotifyCanvas.qml` | A singleton with the Spotify clip of `player`'s track: `mode`, `fps`, and `behind` while it is behind the whole bar |
 | `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has paused within 10 minutes; `current` until 8 seconds after |
 | `services/Writing.qml` | The desktop's focused text field: `active`, the `items` suggested for it, `choose(word)` and `insert(text)`; the word being typed (`query`), the `emoji` it names and those `found` by its start, and `replace(emoji)` |
 | `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` |
@@ -486,6 +529,7 @@ cargo test
 cargo test -p waystrip --test harness -- --ignored --test-threads=1
 # The bar's Python helpers:
 python3 scripts/test-site-icon.py
+python3 scripts/test-canvas.py
 python3 scripts/test-text-input.py
 ```
 

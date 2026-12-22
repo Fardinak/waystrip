@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A playing MPRIS player for the harness, on the session bus.
 
-fake-player.py LOG [KEY=VALUE...]   entry, title, artist, url, art
+fake-player.py LOG [KEY=VALUE...]   entry, title, artist, url, art, track
 
 Appends the controls it receives to LOG, after a "ready" line.
 """
@@ -10,18 +10,17 @@ import sys
 from gi.repository import Gio, GLib
 
 log_path = sys.argv[1]
-given = {"entry": "", "title": "A Track", "artist": "An Artist", "url": "", "art": ""}
+given = {"entry": "", "title": "A Track", "artist": "An Artist", "url": "", "art": "", "track": "/track/1"}
 given.update(argument.split("=", 1) for argument in sys.argv[2:])
 
 PATH = "/org/mpris/MediaPlayer2"
 PLAYER = "org.mpris.MediaPlayer2.Player"
-TRACK = "/track/1"
 LENGTH = 240_000_000
 V = GLib.Variant
 playing = True
 position = 90_000_000
 
-metadata = {"mpris:trackid": V("o", TRACK), "mpris:length": V("x", LENGTH),
+metadata = {"mpris:trackid": V("o", given["track"]), "mpris:length": V("x", LENGTH),
             "xesam:title": V("s", given["title"])}
 if given["artist"]:
     metadata["xesam:artist"] = V("as", [given["artist"]])

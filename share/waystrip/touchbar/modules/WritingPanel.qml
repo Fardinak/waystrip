@@ -34,7 +34,7 @@ Panel {
     Row {
         id: words
         anchors { top: parent.top; bottom: parent.bottom }
-        x: panel.full ? Math.max(0, (toggle.x - width) / 2) : 0
+        x: panel.full ? Math.max(0, Math.round((toggle.x - width) / 2)) : 0
         visible: !panel.grid
         spacing: 3
 

@@ -17,12 +17,14 @@ Panel {
 
     NowPlaying { id: media }
     SourceIcon { id: origin; player: media.player }
+    Binding { target: SpotifyCanvas; property: "player"; value: media.player }
+    Binding { target: SpotifyCanvas; property: "inBar"; value: backdrop.visible }
 
     Rectangle {
         id: card
         anchors { left: parent.left; right: keys.left; rightMargin: 3; top: parent.top; bottom: parent.bottom }
         radius: 10
-        color: "#1c1c1e"
+        color: SpotifyCanvas.behind ? "transparent" : "#1c1c1e"
 
         // Squared off where the keys join on.
         Rectangle {
@@ -31,12 +33,20 @@ Panel {
             color: card.color
         }
 
+        CanvasClip {
+            id: backdrop
+            anchors.fill: seek
+            visible: panel.full && SpotifyCanvas.barClip !== null
+            sheet: SpotifyCanvas.barClip
+        }
+
         // Fills the card from the artwork on, behind the text. Live streams have
         // no length to show.
         SeekBar {
             id: seek
             anchors { left: art.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             player: panel.player
+            overClip: Boolean(backdrop.visible || SpotifyCanvas.behind)
             opacity: panel.full ? 1 : 0
             visible: (player?.lengthSupported ?? false) && length > 0
         }
@@ -53,21 +63,81 @@ Panel {
             Rectangle {
                 anchors.fill: parent
                 color: art.iconOnly ? "#2c2c2e" : "#3a3a3c"
+                topLeftRadius: card.radius
+                bottomLeftRadius: card.radius
                 Icon {
                     visible: !art.iconOnly
                     anchors.centerIn: parent
                     name: "music"; size: 28; opacity: 0.7
                 }
             }
-            Image {
-                id: cover
+            Item {
                 anchors.fill: parent
-                source: panel.player?.trackArtUrl ?? ""
-                sourceSize: Qt.size(84, 84)
-                fillMode: Image.PreserveAspectCrop
-                clip: true
-                asynchronous: true
-                retainWhileLoading: true
+                // Still drawn when see-through, for `rounded` to copy.
+                opacity: SpotifyCanvas.behind ? 0 : 1
+                Image {
+                    id: cover
+                    anchors.fill: parent
+                    source: panel.player?.trackArtUrl ?? ""
+                    sourceSize: Qt.size(84, 84)
+                    fillMode: Image.PreserveAspectCrop
+                    clip: true
+                    asynchronous: true
+                    // Never picks up a download that a reload of the bar cut off.
+                    cache: false
+                    retainWhileLoading: true
+                    onStatusChanged: rounded.refresh()
+                }
+            }
+            // The artwork with its left corners cut off, as there is a clip
+            // behind them. Only painted when the artwork changes.
+            Canvas {
+                id: rounded
+                anchors.fill: parent
+                visible: SpotifyCanvas.behind
+                onVisibleChanged: refresh()
+                onWidthChanged: refresh()
+                onImageLoaded: requestPaint()
+
+                // The copy to paint; its url is only good while this is kept.
+                property var copy: null
+                function refresh() {
+                    if (!visible || width <= 0 || cover.status === Image.Loading)
+                        return
+                    if (cover.status !== Image.Ready) {
+                        copy = null
+                        requestPaint()
+                        return
+                    }
+                    cover.grabToImage(result => {
+                        if (copy)
+                            unloadImage(copy.url)
+                        copy = result
+                        loadImage(result.url)
+                        requestPaint()
+                    }, Qt.size(width, height))
+                }
+
+                onPaint: {
+                    // Until it's there, the last one stays.
+                    if (copy && !isImageLoaded(copy.url))
+                        return
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    if (!copy)
+                        return
+                    const r = card.radius
+                    ctx.moveTo(width, 0)
+                    ctx.lineTo(r, 0)
+                    ctx.arcTo(0, 0, 0, r, r)
+                    ctx.lineTo(0, height - r)
+                    ctx.arcTo(0, height, r, height, r)
+                    ctx.lineTo(width, height)
+                    ctx.closePath()
+                    ctx.fill()
+                    ctx.globalCompositeOperation = "source-in"
+                    ctx.drawImage(copy.url, 0, 0, width, height)
+                }
             }
             // How far it is, while there is no seek bar.
             Rectangle {
@@ -76,10 +146,11 @@ Panel {
                 width: parent.width * seek.progress; height: 4
                 color: "white"
             }
-            // Rounds the left corners by covering them with the bar's black:
-            // it is drawn in software, which has no masks. The right side is
-            // clipped off.
+            // Without a clip, covering the left corners with the bar's black is
+            // enough to round them: it is drawn in software, which has no masks.
+            // The right side is clipped off.
             Rectangle {
+                visible: !SpotifyCanvas.behind
                 anchors { fill: parent; margins: -4; rightMargin: -20 }
                 color: "transparent"
                 radius: card.radius + 4

@@ -1,5 +1,6 @@
 import QtQuick
 import qs.components
+import qs.services
 
 // The "strip" layout: status, the panels, then the control strip, which slides
 // open over the other two.
@@ -11,11 +12,26 @@ Item {
     property bool suggestions: false
     property string languages: "en_US"
 
+    // Keeps the status readable over a clip, fading out towards the panels.
+    Rectangle {
+        visible: SpotifyCanvas.behind && status.visible && opacity > 0
+        opacity: status.opacity
+        anchors { left: parent.left; right: status.right; rightMargin: -34; top: parent.top; bottom: parent.bottom }
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: "black" }
+            GradientStop { position: 0.5; color: "#e6000000" }
+            GradientStop { position: 0.8; color: "#99000000" }
+            GradientStop { position: 1; color: "transparent" }
+        }
+    }
+
     Status {
         id: status
         visible: row.showStatus
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: visible ? implicitWidth : 0
+        // Whole pixels, so the edges of the keys next to it stay sharp.
+        width: visible ? Math.ceil(implicitWidth) : 0
         opacity: controls.expanded ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 160 } }
     }

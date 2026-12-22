@@ -1,5 +1,6 @@
 import QtQuick
 import qs
+import qs.services
 
 // One Touch Bar key. It presses `name` while touched and releases it when the
 // finger lifts or slides off, like a real key, so held volume and brightness
@@ -23,22 +24,14 @@ Item {
         id: face
         anchors.fill: parent
         radius: 10
-        color: key.down ? "#6e6e73" : "#2c2c2e"
+        color: key.down ? "#6e6e73" : SpotifyCanvas.face
         Behavior on color { ColorAnimation { duration: key.down ? 0 : 160 } }
 
-        // Square off the inner corners of grouped keys.
-        Rectangle {
-            visible: !key.first
-            color: face.color
-            width: face.radius; height: face.height
-            anchors.left: parent.left
-        }
-        Rectangle {
-            visible: !key.last
-            color: face.color
-            width: face.radius; height: face.height
-            anchors.right: parent.right
-        }
+        // Square inner corners in a group.
+        topLeftRadius: key.first ? radius : 0
+        bottomLeftRadius: topLeftRadius
+        topRightRadius: key.last ? radius : 0
+        bottomRightRadius: topRightRadius
     }
 
     Image {
