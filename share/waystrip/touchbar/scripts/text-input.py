@@ -44,6 +44,7 @@ import struct
 import subprocess
 import sys
 import time
+import unicodedata
 
 DATA = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "data")
 DATA_HOME = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
@@ -52,7 +53,25 @@ DATA_HOME = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/shar
 HIDDEN, SENSITIVE = 0x40, 0x80
 NORMAL, ALPHA, URL, EMAIL, NAME = 0, 1, 5, 6, 7
 
-LETTERS = r"[^\W\d_]+(?:['’\u200c][^\W\d_]+)*"
+
+def marks():
+    """A class of the combining marks, such as Hindi's vowel signs, which
+    Python's \\w leaves out."""
+    ranges, start = [], None
+    for code in range(0x30000):  # above, only variation selectors
+        if unicodedata.category(chr(code))[0] == "M":
+            start = code if start is None else start
+        elif start is not None:
+            ranges.append(f"\\U{start:08x}-\\U{code - 1:08x}")
+            start = None
+    return "[" + "".join(ranges) + "]"
+
+
+MARK = marks()
+LETTER = r"(?:[^\W\d_]" + MARK + "*)"
+# Within a word: apostrophes, and the joiners Persian and Indic scripts use.
+JOINER = "['’\u200c\u200d]"
+LETTERS = LETTER + "+(?:" + JOINER + LETTER + "+)*"
 WORD = re.compile(LETTERS)
 # A plain word, with punctuation around it: not a path, address or identifier.
 TOKEN = re.compile(r"[\"'“‘«(\[]*(" + LETTERS + r")(['’]?)([.,!?;:…)\]\"'”’»،؛؟]*)")
@@ -479,7 +498,7 @@ def typing_word(left, right):
     """The word that ends at the cursor, if it's a plain word."""
     token = left[max(left.rfind(c) for c in " \n\t\xa0") + 1 :]
     match = TOKEN.fullmatch(token) if token else None
-    if not match or match[2] or match[3] or re.match(r"[\w@/\\-]", right):
+    if not match or match[2] or match[3] or re.match(r"[\w@/\\-]|" + MARK, right):
         return ""
     return match[1]
 
@@ -531,7 +550,7 @@ def suggest(words, left, right):
         left_of_word = left[: start + match.start(1)]
         if apostrophe or tail:
             return Suggestions()
-        rest = re.match(r"[^\W\d_]*(?:['’\u200c][^\W\d_]+)*", right)[0]
+        rest = re.match("(?:[^\\W\\d_]|" + MARK + ")*(?:" + JOINER + LETTER + "+)*", right)[0]
         if re.match(r"[\w@/\\-]|[.:]\w", right[len(rest):]):
             return Suggestions()
         context = context_of(left_of_word)
