@@ -7,8 +7,11 @@
 //! appletbdrm does the whole USB exchange inside the DIRTYFB ioctl: it sends
 //! the damaged pixels, then waits for the device's acknowledgement, each with
 //! a 1 s timeout. A failure is only written to the kernel log; the ioctl still
-//! returns success. So a flush that took about a second or longer means the
-//! update was probably lost, and it is the only sign of that we get.
+//! returns success. So how long a flush took is the only sign we get of a lost
+//! update: about a second or longer when the exchange timed out, and too short
+//! for an answer when the T2's USB host was busy and refused the request
+//! (`Failed to send message (-11)`; 2026-12-21: 15 of 114 flushes during
+//! animations, all but one under 0.8 ms, while the others took at least 1.0).
 //! `RUST_LOG=waystrip::panel=debug` logs every flush.
 //!
 //! appletbdrm sends a flush as one USB bulk transfer and never ends one whose
@@ -104,6 +107,9 @@ fn avoid_full_packets(clips: &mut [ClipRect], columns: u16, rows: u16) -> usize 
 
 /// A flush blocked this long in the kernel hit at least one USB timeout.
 pub const SLOW_FLUSH: Duration = Duration::from_millis(900);
+/// A flush this short was refused (see the top of this file). Judging a good
+/// one so only costs a repaint.
+const FAST_FLUSH: Duration = Duration::from_micros(850);
 /// The watchdog thread reports a flush blocked for this long, which the
 /// driver's own timeouts should have prevented.
 const STUCK_FLUSH: Duration = Duration::from_secs(3);
@@ -186,6 +192,13 @@ pub struct Flush {
     pub merged: usize,
     /// Panel pixels covered by the clips.
     pub pixels: usize,
+}
+
+impl Flush {
+    /// Too fast for the device to have answered: it never got the update.
+    pub fn refused(&self) -> bool {
+        self.elapsed < FAST_FLUSH
+    }
 }
 
 /// When the DIRTYFB in flight started, in ms since `epoch()` plus one; 0 if
@@ -528,6 +541,19 @@ mod tests {
         let (out, merged) = shape_clips(many, ClipShape::Damage, 60, 2008);
         assert_eq!(merged, 20);
         assert_eq!(out.iter().map(rect).collect::<Vec<_>>(), [(0, 0, 20, 195)]);
+    }
+
+    #[test]
+    fn flushes_too_fast_for_an_answer_were_refused() {
+        let flush = |micros| Flush {
+            elapsed: Duration::from_micros(micros),
+            clips: 1,
+            merged: 0,
+            pixels: 5408,
+        };
+        // As measured on a MacBook Pro (see the top of this file).
+        assert!(flush(100).refused() && flush(700).refused());
+        assert!(!flush(1000).refused() && !flush(1_000_000).refused());
     }
 
     #[test]
