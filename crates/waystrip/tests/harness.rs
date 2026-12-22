@@ -852,8 +852,8 @@ fn media_panel_controls_the_player() {
 
 /// Centres of the default shell's idle keys that are `width` wide.
 fn keys_of_width(frame: &[u32], width: usize) -> Vec<i32> {
-    // Below the labels, above the rounded corners.
-    let row = &frame[WIDTH * 44..WIDTH * 45];
+    // Below the labels and the emoji, above the rounded corners.
+    let row = &frame[WIDTH * 48..WIDTH * 49];
     let mut keys = Vec::new();
     let mut x = 0;
     while x < WIDTH {
@@ -900,15 +900,17 @@ fn writing_panel_offers_words_and_emoji() {
     std::fs::write(bar.join("shell.qml"), on).unwrap();
 
     let field = bar.join("field");
-    let set = |typed: bool, mode: &str, word: &str, items: &str| {
+    let set_with = |typed: bool, mode: &str, word: &str, items: &str, more: &str| {
         let line = format!(
-            r#"{{"type":"field","id":7,"active":true,"suggests":true,"typed":{typed},"mode":"{mode}","word":"{word}","items":[{items}]}}"#
+            r#"{{"type":"field","id":7,"active":true,"suggests":true,"typed":{typed},"mode":"{mode}","word":"{word}","items":[{items}]{more}}}"#
         );
         // Never seen half written.
         std::fs::write(bar.join("field.new"), line + "\n").unwrap();
         std::fs::rename(bar.join("field.new"), &field).unwrap();
         std::thread::sleep(Duration::from_millis(900));
     };
+    let set =
+        |typed: bool, mode: &str, word: &str, items: &str| set_with(typed, mode, word, items, "");
     let told = |line: &str| {
         wait_until(line, || {
             std::fs::read_to_string(bar.join("field.log"))
@@ -968,6 +970,28 @@ fn writing_panel_offers_words_and_emoji() {
     tap(&h, emoji);
     std::thread::sleep(Duration::from_millis(900));
     assert_eq!(keys_of_width(&h.frame(), 180), words);
+
+    // Emoji for the word being typed share the third word's box.
+    set_with(
+        true,
+        "complete",
+        "thinking",
+        r#""thinkings""#,
+        r#","query":"thinking","emoji":["🤔","💭","🗯️"],"found":["🤔","💭","🗯️","🧐"]"#,
+    );
+    let (_, strip) = h.screenshot("touchbar-words-emoji.png");
+    assert_eq!(keys_of_width(&strip, 180), words[..2]);
+    tap(&h, words[2]);
+    told(r#"{"type":"emoji","id":7,"text":"💭"}"#);
+    // The grid has them first.
+    tap(&h, emoji);
+    std::thread::sleep(Duration::from_millis(900));
+    h.screenshot("touchbar-emoji-found.png");
+    // The key left of ✕ opens the sections.
+    tap(&h, emoji - 52 - 3 - 42);
+    std::thread::sleep(Duration::from_millis(500));
+    h.screenshot("touchbar-emoji-sections.png");
+    tap(&h, emoji);
     h.quiet(Duration::from_millis(300));
     let _ = std::fs::remove_dir_all(&bar);
 }
