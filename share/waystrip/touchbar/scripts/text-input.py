@@ -7,16 +7,21 @@ grabs the keyboard: typing goes straight to the app, as without it.
 Prints a JSON object per line:
   {"type": "field", "id": 7, "active": true, "suggests": true,
    "typed": true,
-   "mode": "fix" | "complete" | "next" | "", "word": "teh", "items": ["the"]}
+   "mode": "fix" | "complete" | "next" | "", "word": "teh", "items": ["the"],
+   "query": "think", "emoji": ["🤔"], "found": ["🤔", "💭"]}
       `active` is false without a text field, and in passwords, number fields
       and terminals. `suggests` is whether words can be suggested here,
-      `typed` whether the field's text just changed.
+      `typed` whether the field's text just changed. `query` is the word
+      being typed, `emoji` those it is a whole word of the name or keywords
+      of, and `found` those too that have a word starting with it.
   {"type": "unavailable"}   another input method is running; it then exits
 
 Reads them, too:
   {"type": "insert", "text": "x"}
   {"type": "choose", "id": 7, "text": "the"}   take a suggestion
   {"type": "keep", "id": 7}                    `word` is spelled right
+  {"type": "emoji", "id": 7, "text": "🤔"}      in place of `query`, if it's
+                                               still there; else inserted
 
 With --suggest it checks spelling with hunspell, and learns which words you
 type after which, kept in $XDG_DATA_HOME/waystrip/words.json and nowhere else.
@@ -52,6 +57,7 @@ WORD = re.compile(LETTERS)
 # A plain word, with punctuation around it: not a path, address or identifier.
 TOKEN = re.compile(r"[\"'“‘«(\[]*(" + LETTERS + r")(['’]?)([.,!?;:…)\]\"'”’»،؛؟]*)")
 MAX_ITEMS = 8
+MAX_EMOJI, MAX_FOUND = 12, 80
 START = "<s>"
 # How much the statistics count against what you typed yourself: as if you had
 # typed this many words, and this many after the same one.
@@ -428,6 +434,56 @@ class Words:
         self.dirty = True
 
 
+class Emoji:
+    """The emoji's names and keywords, from data/emoji-words/, in every
+    language there."""
+
+    def __init__(self):
+        # word: {emoji: (rank, order)}. First the emoji named only that, then
+        # those with it in their name or keywords, in Unicode's order, which
+        # has the common ones first; then those with it in the other keywords.
+        self.index = {}
+        for path in sorted(glob.glob(os.path.join(DATA, "emoji-words", "*.tsv"))):
+            try:
+                with open(path, encoding="utf-8") as file:
+                    for order, line in enumerate(file):
+                        emoji, name, keywords, more = line.rstrip("\n").split("\t")
+                        name = name.split()
+                        ranks = (0 if len(name) == 1 else 1, name), (1, keywords.split()), (2, more.split())
+                        for rank, words in ranks:
+                            for word in words:
+                                found = self.index.setdefault(word, {})
+                                found[emoji] = min(found.get(emoji, (3,)), (rank, order))
+            except (OSError, ValueError) as error:
+                print("text-input:", path, error, file=sys.stderr)
+        self.words = sorted(self.index)
+
+    def match(self, query):
+        """Those `query` is a word of, best first; then those with a word that
+        starts with it."""
+        query = query.lower().replace("’", "'")
+        whole = self.index.get(query, {})
+        prefixed = {}
+        if len(query) > 1:
+            start = bisect.bisect_left(self.words, query)
+            end = bisect.bisect_left(self.words, query + "\uffff")
+            for word in self.words[start:end]:
+                for emoji, rank in self.index[word].items():
+                    if emoji not in whole:
+                        prefixed[emoji] = min(prefixed.get(emoji, (3,)), rank)
+        whole = sorted(whole, key=whole.get)
+        return whole[:MAX_EMOJI], (whole + sorted(prefixed, key=prefixed.get))[:MAX_FOUND]
+
+
+def typing_word(left, right):
+    """The word that ends at the cursor, if it's a plain word."""
+    token = left[max(left.rfind(c) for c in " \n\t\xa0") + 1 :]
+    match = TOKEN.fullmatch(token) if token else None
+    if not match or match[2] or match[3] or re.match(r"[\w@/\\-]", right):
+        return ""
+    return match[1]
+
+
 # --- Putting them together -------------------------------------------------
 
 
@@ -523,6 +579,8 @@ class Helper:
         self.method = InputMethod(arguments.display)
         self.window = Window()
         self.words = Words(arguments.languages.split(",")) if arguments.suggest else None
+        self.emoji = Emoji()
+        self.query = ""
         self.id = 0
         self.last = None
         self.offer = Suggestions()
@@ -542,10 +600,11 @@ class Helper:
         field = self.method.current
         active = (field["active"] and not self.window.terminal and not field["hint"] & HIDDEN
                   and field["purpose"] in (NORMAL, ALPHA, URL, EMAIL, NAME))
-        suggests = bool(active and self.words and field["text"] is not None
+        readable = bool(active and field["text"] is not None
                         and not field["hint"] & SENSITIVE and field["purpose"] in (NORMAL, ALPHA))
-        sides = self.split() if suggests else None
-        if sides:
+        suggests = bool(readable and self.words)
+        sides = self.split() if readable else None
+        if sides and suggests:
             self.notice(sides[0])
             self.offer = suggest(self.words, *sides)
         else:
@@ -553,8 +612,11 @@ class Helper:
         self.seen = sides[0] if sides else None
         offer = self.offer
         offer.items = [i for i in dict.fromkeys(offer.items) if i != offer.word][:MAX_ITEMS]
-        state = {"active": active, "suggests": suggests, "mode": offer.mode, "word": offer.word, "items": offer.items}
-        content = (self.method.fields, field["text"]) if suggests else None
+        self.query = typing_word(*sides) if sides else ""
+        emoji, found = self.emoji.match(self.query) if self.query else ([], [])
+        state = {"active": active, "suggests": suggests, "mode": offer.mode, "word": offer.word, "items": offer.items,
+                 "query": self.query, "emoji": emoji, "found": found}
+        content = (self.method.fields, field["text"]) if readable else None
         typed = bool(content and self.content and content[0] == self.content[0] and content != self.content)
         self.content = content
         # A new id even if it looks the same: the text around it changed.
@@ -577,7 +639,11 @@ class Helper:
         kind = message.get("type")
         if not (self.last and self.last["active"]):
             return
-        if kind == "insert":
+        if kind == "emoji" and message.get("id") == self.id and self.query and (sides := self.split()):
+            ending = "" if sides[1][:1].isspace() else " "
+            self.method.edit(str(message["text"]) + ending, len(self.query.encode()))
+            self.update()
+        elif kind in ("insert", "emoji"):  # an emoji when the word has changed
             self.method.edit(str(message["text"]))
             self.update()
         elif message.get("id") != self.id:

@@ -5,7 +5,8 @@ import qs.services
 // While in a text field: a key that opens the emoji, and the words that may
 // come next or fix the one just typed. Small, it's that key and the likeliest
 // word, which opens the rest. The emoji key is always at the right end, the
-// words centered in the room beside it.
+// words centered in the room beside it. Up to three emoji for the word being
+// typed share the box at the right of the words.
 Panel {
     id: panel
 
@@ -38,6 +39,8 @@ Panel {
         spacing: 3
 
         readonly property bool fixing: writing.mode === "fix"
+        readonly property var emoji: writing.suggests && panel.full && !fixing
+                                     ? emojiGrid.rank(writing.emoji).slice(0, 3) : []
         readonly property var shown: {
             if (!writing.suggests)
                 return []
@@ -46,7 +49,7 @@ Panel {
             // Always three, so the box stays put; unused ones are blank. The
             // likeliest is in the middle.
             const [first = "", second = "", third = ""] = writing.items
-            return fixing ? [writing.word, first, second] : [second, first, third]
+            return fixing ? [writing.word, first, second] : emoji.length ? [second, first] : [second, first, third]
         }
 
         Repeater {
@@ -61,7 +64,7 @@ Panel {
                 width: panel.full ? 180 : 104
                 height: words.height
                 first: index === 0
-                last: index === words.shown.length - 1
+                last: index === words.shown.length - 1 && !words.emoji.length
                 label: kept ? "“" + word + "”" : word
                 labelColor: kept ? "#aeaeb2" : words.fixing ? "#ffb340" : "white"
                 enabled: word !== "" || !panel.full
@@ -81,13 +84,47 @@ Panel {
                 }
             }
         }
+
+        // The emoji, in the third word's box.
+        Row {
+            visible: words.emoji.length > 0
+            height: words.height
+            spacing: 3
+            Repeater {
+                model: words.emoji.length
+                TapKey {
+                    required property int index
+                    readonly property string emoji: words.emoji[index] ?? ""
+                    property string pressed
+                    width: (180 - 3 * (words.emoji.length - 1)) / words.emoji.length
+                    height: words.height
+                    first: false
+                    last: index === words.emoji.length - 1
+                    label: emoji
+                    labelSize: 28
+                    labelFamily: emojiGrid.family
+                    onDownChanged: if (down) pressed = emoji
+                    onTapped: {
+                        // Using it may reorder them.
+                        const chosen = emoji
+                        if (chosen === pressed) {
+                            writing.replace(chosen)
+                            emojiGrid.use(chosen)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     EmojiGrid {
         id: emojiGrid
         anchors { left: parent.left; right: toggle.left; rightMargin: 3; top: parent.top; bottom: parent.bottom }
         visible: panel.grid
-        onPicked: emoji => writing.insert(emoji)
+        query: writing.query
+        found: writing.found
+        whole: writing.emoji.length
+        onPicked: (emoji, found) => found ? writing.replace(emoji) : writing.insert(emoji)
     }
 
     TapKey {

@@ -147,16 +147,26 @@ at the top of `shell.qml`, in
 [your own copy of the bar](#writing-your-own-bar). While you are in a text field
 the space in the middle then has:
 
-- An emoji key. It opens a row to swipe through, with the ones you used last
-  first; the key beside `✕` jumps to a category. A tap puts the emoji in the
-  text.
+- An emoji key. It opens a row to swipe through, in sections: the emoji found
+  for the word you are typing, which take its place when tapped, then the ones
+  you use most, then each category. The key beside `✕` shows the section in
+  view; tap it to jump to another. Any other emoji tapped goes in at the
+  cursor.
 
-  ![The emoji](docs/images/emoji.png)
+  ![The emoji, found for “thinking”](docs/images/emoji.png)
+
+  ![The sections to jump to](docs/images/emoji-sections.png)
 
 - The three words that may come next, or that finish the one you are typing.
   The likeliest is in the middle.
 
   ![Word suggestions](docs/images/words.png)
+
+- Up to three emoji, in the third word's box, when the word you are typing is
+  a whole word of their names or keywords. A tap puts the emoji in place of
+  the word. The ones you use most come first.
+
+  ![Emoji for “thinking”](docs/images/words-emoji.png)
 
 - Fixes, in orange, when the word you just typed is misspelled. Tap the word in
   quotes to keep it, from then on too.
@@ -187,6 +197,11 @@ input methods, such as Hyprland or Sway. The misspelled words also need
   words you have typed before.
 - The emoji are drawn with your default emoji font (`fc-match emoji`). OpenMoji
   Color comes out blank.
+- Emoji are found by their English names and keywords. To find them in another
+  language too, run `scripts/emoji-data.py add fa` (or `de`, `pt_BR`, …) in
+  your own copy of the bar. `scripts/emoji-data.py update` brings the emoji
+  and every language there up to date. Both download from Unicode's
+  [CLDR](https://cldr.unicode.org) data.
 
 ### Other settings
 
@@ -283,10 +298,10 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/Icon.qml` | An icon from `icons/`, by name |
 | `components/BatteryIcon.qml` | A battery filled to `level` (0–1), with a bolt while `charging` and a plug when `full`; `upright` stands it on end |
 | `components/PanelHost.qml`, `components/Panel.qml` | Share a space between panels of your own: the one with the highest `priority` gets it, the others shrink to `miniWidth`. A panel sets `active` while it has something to show, lays itself out by `full`, and calls `expand()` when tapped |
-| `components/EmojiGrid.qml` | The row of emoji; `picked(emoji)` on a tap |
+| `components/EmojiGrid.qml` | The row of emoji, in sections; `picked(emoji, found)` on a tap, `found` if it was found for the word being typed. `use(emoji)` counts a use, `rank(list)` puts the most used first |
 | `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
 | `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has paused within 10 minutes; `current` until 8 seconds after |
-| `services/Writing.qml` | The desktop's focused text field: `active`, the `items` suggested for it, `choose(word)` and `insert(text)` |
+| `services/Writing.qml` | The desktop's focused text field: `active`, the `items` suggested for it, `choose(word)` and `insert(text)`; the word being typed (`query`), the `emoji` it names and those `found` by its start, and `replace(emoji)` |
 | `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` |
 | `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
 | `services/BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
@@ -474,8 +489,10 @@ python3 scripts/test-site-icon.py
 python3 scripts/test-text-input.py
 ```
 
-`scripts/build-word-data.py` builds the emoji list and the word statistics in
-`share/waystrip/touchbar/data`.
+`scripts/build-word-data.py` builds the word statistics in
+`share/waystrip/touchbar/data`, and
+`share/waystrip/touchbar/scripts/emoji-data.py update` the emoji and their
+English names and keywords.
 
 No test touches the Touch Bar. To run `waystrip` from a checkout on the real
 one:
@@ -498,8 +515,11 @@ The fork, with its history and an earlier design that kept the daemon, is at
 
 The word statistics are made from the English sentences of
 [Tatoeba](https://tatoeba.org), by its contributors, under
-[CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). The list of
-emoji is from the [Unicode](https://www.unicode.org/license.txt) emoji data.
+[CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). The emoji,
+and their names and keywords, are from the
+[Unicode](https://www.unicode.org/license.txt) emoji and CLDR data; more English
+keywords are from [emojilib](https://github.com/muan/emojilib), © Mu-An Chiou,
+under the MIT license.
 
 ## License
 

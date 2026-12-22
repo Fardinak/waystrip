@@ -162,6 +162,24 @@ class TextInputTests(unittest.TestCase):
         desktop.tell(type="insert", text="😀")
         self.assertEqual(desktop.edited(), "añ😀b")
 
+    def test_emoji_for_the_word_being_typed(self):
+        desktop = Desktop(self)  # without --suggest too
+        desktop.enter()
+        field = desktop.write("I am thin")
+        self.assertEqual((field["query"], field["emoji"]), ("thin", []))
+        self.assertIn("🤔", field["found"])
+        field = desktop.write("I am thinking")
+        self.assertEqual(field["emoji"][0], "🤔")
+        self.assertEqual(field["found"][: len(field["emoji"])], field["emoji"])
+        desktop.tell(type="emoji", id=field["id"], text="🤔")
+        self.assertEqual(desktop.edited(), "I am 🤔 ")
+        # The word changed since: put in at the cursor instead.
+        field = desktop.write("I am thinking")
+        desktop.tell(type="emoji", id=field["id"] - 1, text="🤔")
+        self.assertEqual(desktop.edited(), "I am thinking🤔")
+        for text, after in ("I am thinking ", ""), ("I am thinking.", ""), ("I am think", "ing"):
+            self.assertEqual(desktop.write(text, after)["query"], "")
+
     def test_not_in_terminals(self):
         desktop = Desktop(self, "--suggest", window=("kitty", "~"))
         desktop.event(6, 0)

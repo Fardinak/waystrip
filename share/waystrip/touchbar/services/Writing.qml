@@ -22,8 +22,14 @@ Item {
     readonly property string mode: field.mode
     readonly property string word: field.word
     readonly property var items: field.items
+    // The word being typed, and the emoji it is a whole word of the name or
+    // keywords of; then `found` adds those with a word that starts with it.
+    readonly property string query: field.query ?? ""
+    readonly property var emoji: field.emoji ?? []
+    readonly property var found: field.found ?? []
 
-    readonly property var nothing: ({ id: 0, active: false, suggests: false, mode: "", word: "", items: [] })
+    readonly property var nothing: ({ id: 0, active: false, suggests: false, mode: "", word: "", items: [],
+                                     query: "", emoji: [], found: [] })
     property var field: nothing
 
     // As if something was typed.
@@ -34,6 +40,8 @@ Item {
     function insert(text) { send({ type: "insert", text: text }) }
     function choose(text) { send({ type: "choose", id: field.id, text: text }) }
     function keep() { send({ type: "keep", id: field.id }) }
+    // In place of `query`.
+    function replace(emoji) { send({ type: "emoji", id: field.id, text: emoji }) }
     function send(message) { if (helper.running) helper.write(JSON.stringify(message) + "\n") }
 
     // Apps leave a field for a moment when moving to another.

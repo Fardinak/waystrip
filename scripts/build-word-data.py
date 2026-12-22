@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Builds share/waystrip/touchbar/data/, for the emoji and word suggestions.
+"""Builds share/waystrip/touchbar/data/, for the word suggestions. The emoji
+come from share/waystrip/touchbar/scripts/emoji-data.py.
 
-build-word-data.py SENTENCES EMOJI
+build-word-data.py SENTENCES
 
 SENTENCES  Tatoeba's English sentences, eng_sentences.tsv.bz2 from
            https://downloads.tatoeba.org/exports/per_language/eng/
-EMOJI      https://unicode.org/Public/emoji/latest/emoji-test.txt
 
 Needs hunspell with an en_US dictionary (in $DICPATH, if not system-wide), and
 2 GB of memory. Takes about a minute.
 
-emoji.json  the emoji, without skin tones, by category
 words.txt   WORD COUNT, most frequent first
 next.txt    CONTEXT <tab> TOTAL KINDS <tab> WORD COUNT WORD COUNT...
             what followed one or two words, or <s>, the start of a sentence:
@@ -18,7 +17,6 @@ next.txt    CONTEXT <tab> TOTAL KINDS <tab> WORD COUNT WORD COUNT...
 """
 
 import bz2
-import json
 import re
 import subprocess
 import sys
@@ -26,7 +24,6 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / "share/waystrip/touchbar/data"
-NEWEST_EMOJI = 16.0  # fonts lag behind the standard
 MIN_COUNT, MIN_PAIR, MIN_TRIPLE = 3, 2, 4
 MAX_AFTER_ONE, MAX_AFTER_TWO = 40, 8
 
@@ -42,17 +39,6 @@ London Paris Berlin Tokyo York New""".split())
 # Never suggested, though not marked as misspelled either.
 UNWANTED = re.compile(r"(sex|porn|xxx|nud[ei]|fuck|shit|cunt|bitch|cock|pussy|whore|slut|tits|boob|nigg|fag"
                       r"|penis|vagina|dildo|cum$|orgasm|masturb|blowjob|rap(e|es|ed|ist|ists)$|horny|erotic|incest)", re.I)
-
-
-def emoji(path):
-    groups = []
-    for line in open(path, encoding="utf-8"):
-        if line.startswith("# group: "):
-            groups.append({"name": line[9:].strip(), "emoji": []})
-        match = re.match(r"([0-9A-F ]+?)\s*; fully-qualified\s*# (\S+) E([\d.]+) ", line)
-        if match and not re.search("1F3F[B-F]", match[1]) and float(match[3]) <= NEWEST_EMOJI:
-            groups[-1]["emoji"].append(match[2])
-    return [g for g in groups if g["emoji"]]
 
 
 def sentences(path):
@@ -77,7 +63,6 @@ def spelled_right(words):
 
 def main():
     DATA.mkdir(exist_ok=True)
-    (DATA / "emoji.json").write_text(json.dumps(emoji(sys.argv[2]), ensure_ascii=False, separators=(",", ":")) + "\n")
 
     everything = [s for s in sentences(sys.argv[1]) if s]
     counts, forms = Counter(), defaultdict(Counter)
