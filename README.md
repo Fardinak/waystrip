@@ -166,6 +166,12 @@ It needs the Spotify app (the Flatpak or a native package), `python3` and
   | `"full"` | 6% | 10% |
 
   Without a clip it was 0.3%. Memory use goes up by up to about 100 MB.
+- With [`gpu = true`](#gpu-rendering-experimental), keys over a `"full"` clip are
+  frosted glass. That took 7% at 15 fps and 13.7% at 30, against 5.9% and 10.8%
+  on the GPU without it.
+
+  ![Frosted keys over a clip](docs/images/canvas-glass.png)
+
 - It is off in the power saver profile of power-profiles-daemon, and holds still
   while the music is paused.
 - The clip's address is read from the data the Spotify app keeps on disk, and the
@@ -341,6 +347,8 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/PanelHost.qml`, `components/Panel.qml` | Share a space between panels of your own: the one with the highest `priority` gets it, the others shrink to `miniWidth`. A panel sets `active` while it has something to show, lays itself out by `full`, and calls `expand()` when tapped |
 | `components/EmojiGrid.qml` | The row of emoji, in sections; `picked(emoji, found)` on a tap, `found` if it was found for the word being typed. `use(emoji)` counts a use, `rank(list)` puts the most used first |
 | `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
+| `components/Glass.qml` | Frosted glass over the clip, for a key's background (GPU only). Its shaders are in `shaders/`; run `scripts/build-shaders.sh` after changing them |
+| `components/RoundedImage.qml` | An image with rounded corners (GPU only) |
 | `components/CanvasClip.qml` | The current frame of a Spotify clip: `sheet` is `SpotifyCanvas.barClip` or `fullClip` |
 | `services/SpotifyCanvas.qml` | A singleton with the Spotify clip of `player`'s track: `mode`, `fps`, and `behind` while it is behind the whole bar |
 | `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has paused within 10 minutes; `current` until 8 seconds after |

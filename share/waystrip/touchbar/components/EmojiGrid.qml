@@ -155,12 +155,15 @@ Item {
     }
 
     Rectangle {
+        id: box
         anchors { left: parent.left; right: category.left; rightMargin: 3; top: parent.top; bottom: parent.bottom }
         radius: 10
         // Squared off where the key joins on.
         topRightRadius: 0
         bottomRightRadius: 0
-        color: SpotifyCanvas.behind ? SpotifyCanvas.face : "#1c1c1e"
+        color: SpotifyCanvas.frost ? "transparent" : SpotifyCanvas.behind ? SpotifyCanvas.face : "#1c1c1e"
+
+        Glass { shape: box }
 
         component Cell: Item {
             id: cell

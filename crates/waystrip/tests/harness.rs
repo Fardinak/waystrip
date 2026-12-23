@@ -37,6 +37,14 @@ const KEY_PRINT: u16 = 210;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
+/// `config` with the GPU on; `WAYSTRIP_TEST_GPU` already sees to that.
+fn with_gpu(config: &str) -> String {
+    match std::env::var_os("WAYSTRIP_TEST_GPU").is_some_and(|v| v == "1") {
+        true => config.to_owned(),
+        false => format!("gpu = true\n{config}"),
+    }
+}
+
 fn have_quickshell() -> bool {
     Command::new("quickshell")
         .arg("--version")
@@ -1025,6 +1033,131 @@ fn spotify_clip_plays_behind_the_bar() {
     let _ = std::fs::remove_dir_all(&bar);
 }
 
+/// The control strip's keys are frosted glass over a clip: it shows blurred
+/// inside them and sharp between them.
+#[test]
+#[ignore = "runs /usr/bin/quickshell; needs a GPU"]
+fn gpu_keys_are_frosted_glass() {
+    if !can_play_media() {
+        return;
+    }
+    let bar = std::env::temp_dir().join(format!("waystrip-glass-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&bar);
+    let copied = Command::new("cp")
+        .arg("-r")
+        .arg(repo().join("share/waystrip/touchbar"))
+        .arg(&bar)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    // Another clip, as for a screenshot: "FRAMES PATH".
+    let other = std::env::var("WAYSTRIP_TEST_CLIP").ok();
+    let (frames, clip) = match &other {
+        Some(clip) => clip.split_once(' ').unwrap(),
+        None => ("1", "stripes.png"),
+    };
+    // Stripes 8 px wide.
+    let file = std::fs::File::create(bar.join("stripes.png")).unwrap();
+    let mut encoder = png::Encoder::new(file, WIDTH as u32, HEIGHT as u32);
+    encoder.set_color(png::ColorType::Grayscale);
+    let stripes: Vec<u8> = (0..WIDTH * HEIGHT)
+        .map(|i| (i % WIDTH / 8 % 2 * 160) as u8)
+        .collect();
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&stripes).unwrap();
+    writer.finish().unwrap();
+    std::fs::write(
+        bar.join("scripts/canvas.py"),
+        format!(
+            "import json\nprint(json.dumps({{'2008': {{'path': '{}', 'frames': {frames}}}}}))\n",
+            bar.join(clip).display()
+        ),
+    )
+    .unwrap();
+    std::fs::copy(
+        repo().join("crates/waystrip/tests/fake-text-input.py"),
+        bar.join("scripts/text-input.py"),
+    )
+    .unwrap();
+    std::fs::write(
+        bar.join("field"),
+        "{\"type\":\"field\",\"id\":7,\"active\":true,\"suggests\":false}\n",
+    )
+    .unwrap();
+    let art = bar.join("art.png");
+    write_clip(&art, 200, &[0xe05a9c]);
+    let shell = std::fs::read_to_string(bar.join("shell.qml")).unwrap();
+    let on = shell
+        .replace("canvasMode: \"off\"", "canvasMode: \"full\"")
+        .replace("bool emoji: false", "bool emoji: true");
+    assert_ne!(shell, on);
+    std::fs::write(bar.join("shell.qml"), on).unwrap();
+    let config = with_gpu(&format!(
+        "command = [\"quickshell\", \"-p\", \"{0}/shell.qml\"]\n[env]\n\
+         DBUS_SYSTEM_BUS_ADDRESS = \"unix:path=/nonexistent\"\n\
+         WAYSTRIP_DESKTOP_WAYLAND_DISPLAY = \"{0}/field\"\nXDG_STATE_HOME = \"{0}/state\"\n",
+        bar.display()
+    ));
+    let track = "track=/com/spotify/track/aaaaaaaaaaaaaaaaaaaaaa";
+    let art = format!("art=file://{}", art.display());
+    let h = show_shell(Harness::start_with(Some(&config), Some(&[track, &art])));
+    std::thread::sleep(Duration::from_millis(1000));
+    let (_, frame) = h.screenshot("touchbar-glass.png");
+    h.touch_down(0, BRIGHTNESS_X, 30);
+    std::thread::sleep(Duration::from_millis(300));
+    let (_, pressed) = h.screenshot("touchbar-glass-pressed.png");
+    h.touch_up(0);
+    std::thread::sleep(Duration::from_millis(400));
+    let (_, slider) = h.screenshot("touchbar-glass-slider.png");
+    std::thread::sleep(Duration::from_millis(2200));
+    // The key left of the strip opens the emoji.
+    h.touch_down(0, CHEVRON_X - 36 - 28 - 52, 30);
+    std::thread::sleep(Duration::from_millis(50));
+    h.touch_up(0);
+    std::thread::sleep(Duration::from_millis(900));
+    let (_, emoji) = h.screenshot("touchbar-glass-emoji.png");
+    h.send(&ServerMsg::Fn { pressed: true }, &[]);
+    std::thread::sleep(Duration::from_millis(400));
+    let (_, fn_row) = h.screenshot("touchbar-glass-fn.png");
+    assert!(!h.log().contains("ShaderEffect"), "{}", h.log());
+    drop(h);
+    let _ = std::fs::remove_dir_all(&bar);
+    if other.is_some() {
+        return;
+    }
+
+    // The darkest and brightest of a row below the icons.
+    let range = |frame: &[u32], from: i32, to: i32| {
+        let row = &frame[WIDTH * 52 + from as usize..WIDTH * 52 + to as usize];
+        let blue = row.iter().map(|p| p & 0xff);
+        (blue.clone().min().unwrap(), blue.max().unwrap())
+    };
+    for (what, solid, frame, from, to) in [
+        ("key", 0x2e, &frame, BRIGHTNESS_X - 50, BRIGHTNESS_X + 50),
+        ("slider", 0x1e, &slider, 2008 - 380, 2008 - 80),
+        ("emoji", 0x2e, &emoji, 440, 500),
+        ("F1", 0x2e, &fn_row, 20, 120),
+    ] {
+        let (dark, bright) = range(frame, from, to);
+        assert!(bright - dark < 12, "{what} not blurred: {dark} to {bright}");
+        assert!(dark > solid, "{what} hides the clip: {dark}");
+    }
+    // The artwork's corners are cut off, so the clip shows there.
+    let art = frame.iter().position(|p| p & 0xffffff == 0xe05a9c).unwrap() % WIDTH;
+    let art_at = |x: usize, y: usize| frame[y * WIDTH + x] & 0xffffff;
+    let first = (0..WIDTH).find(|&x| art_at(x, 30) == 0xe05a9c).unwrap();
+    assert!(art > first, "square corners");
+    for (x, y) in [(first, 0), (first + 1, 1), (first, 59)] {
+        let p = art_at(x, y);
+        assert!((p >> 16).abs_diff(p & 0xff) < 8, "corner {x},{y}: {p:06x}");
+    }
+    let left = CHEVRON_X - 36;
+    assert_eq!(range(&frame, left - 20, left - 2), (0, 160), "beside them");
+    // A pressed key is lit, and hides the clip.
+    let inside = range(&pressed, BRIGHTNESS_X - 50, BRIGHTNESS_X + 50);
+    assert_eq!(inside, (0x73, 0x73), "pressed");
+}
+
 /// Centres of the default shell's idle keys that are `width` wide.
 fn keys_of_width(frame: &[u32], width: usize) -> Vec<i32> {
     // Below the labels and the emoji, above the rounded corners.
@@ -1265,10 +1398,10 @@ fn toplevel_is_fullscreen_and_gets_touch() {
         return;
     }
     let qml = repo().join("crates/waystrip/tests/toplevel.qml");
-    let config = format!(
+    let config = with_gpu(&format!(
         "command = [\"quickshell\", \"-p\", \"{}\"]\n",
         qml.display()
-    );
+    ));
     let mut h = Harness::start(Some(&config));
     h.accept();
     h.expect(ClientMsg::Acquire, Duration::from_secs(20));
@@ -1378,14 +1511,7 @@ fn gpu_shell_draws_effects() {
         "command = [\"quickshell\", \"-p\", \"{}\"]\n",
         qml.display()
     );
-    // WAYSTRIP_TEST_GPU adds the setting itself.
-    let set = std::env::var_os("WAYSTRIP_TEST_GPU").is_some_and(|v| v == "1");
-    let config = if set {
-        config
-    } else {
-        format!("gpu = true\n{config}")
-    };
-    let mut h = Harness::start(Some(&config));
+    let mut h = Harness::start(Some(&with_gpu(&config)));
     h.accept();
     h.expect(ClientMsg::Acquire, Duration::from_secs(20));
     h.grant();

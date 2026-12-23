@@ -53,9 +53,18 @@ ShellRoot {
         color: "black"
 
         CanvasClip {
+            id: canvasClip
             anchors.fill: parent
             visible: SpotifyCanvas.behind
             sheet: SpotifyCanvas.fullClip
+        }
+        // With `gpu = true` in waystrip's config.toml, keys are frosted glass
+        // over it. The software renderer has no shaders.
+        Binding {
+            target: SpotifyCanvas
+            property: "frost"
+            value: canvasClip.visible && canvasClip.image.status === Image.Ready
+                   && canvasClip.GraphicsInfo.api === GraphicsInfo.OpenGL ? canvasClip.image : null
         }
         // Black corners, so it doesn't shine past those of the outer keys.
         Rectangle {

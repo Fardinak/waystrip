@@ -37,8 +37,13 @@ Singleton {
     // The clip is behind everything: leave out other backgrounds.
     readonly property bool behind: fullClip !== null
 
-    // Keys let a little of it through then.
-    readonly property color face: behind ? "#d92c2c2e" : "#2c2c2e"
+    // The image behind the bar, while keys are frosted glass over it
+    // (components/Glass.qml). Set by the window.
+    property Image frost: null
+
+    // Keys let some of it through then. Blurred, it can be more without
+    // getting in the way of what is on them.
+    readonly property color face: frost ? "#a62c2c2e" : behind ? "#d92c2c2e" : "#2c2c2e"
 
     property int frame: 0
     readonly property int frames: (barClip ?? fullClip)?.frames ?? 0

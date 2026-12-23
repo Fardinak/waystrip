@@ -24,14 +24,17 @@ Item {
         id: face
         anchors.fill: parent
         radius: 10
-        color: key.down ? "#6e6e73" : SpotifyCanvas.face
-        Behavior on color { ColorAnimation { duration: key.down ? 0 : 160 } }
+        property color tint: key.down ? "#6e6e73" : SpotifyCanvas.face
+        color: SpotifyCanvas.frost ? "transparent" : tint
+        Behavior on tint { ColorAnimation { duration: key.down ? 0 : 160 } }
 
         // Square inner corners in a group.
         topLeftRadius: key.first ? radius : 0
         bottomLeftRadius: topLeftRadius
         topRightRadius: key.last ? radius : 0
         bottomRightRadius: topRightRadius
+
+        Glass { shape: face; tint: face.tint }
     }
 
     Image {

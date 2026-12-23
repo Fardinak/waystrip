@@ -59,6 +59,8 @@ Panel {
 
             // Without artwork the source's icon takes its place.
             readonly property bool iconOnly: cover.source == "" && badge.status === Image.Ready
+            // A shader rounds the artwork; the software renderer has none.
+            readonly property bool gpu: GraphicsInfo.api === GraphicsInfo.OpenGL
 
             Rectangle {
                 anchors.fill: parent
@@ -73,6 +75,7 @@ Panel {
             }
             Item {
                 anchors.fill: parent
+                visible: !art.gpu
                 // Still drawn when see-through, for `rounded` to copy.
                 opacity: SpotifyCanvas.behind ? 0 : 1
                 Image {
@@ -89,12 +92,21 @@ Panel {
                     onStatusChanged: rounded.refresh()
                 }
             }
-            // The artwork with its left corners cut off, as there is a clip
-            // behind them. Only painted when the artwork changes.
+            Loader {
+                anchors.fill: parent
+                active: art.gpu && cover.status !== Image.Null && cover.implicitWidth > 0
+                sourceComponent: RoundedImage {
+                    source: cover
+                    topLeftRadius: card.radius
+                    bottomLeftRadius: card.radius
+                }
+            }
+            // In software: the artwork with its left corners cut off, as there
+            // is a clip behind them. Only painted when the artwork changes.
             Canvas {
                 id: rounded
                 anchors.fill: parent
-                visible: SpotifyCanvas.behind
+                visible: SpotifyCanvas.behind && !art.gpu
                 onVisibleChanged: refresh()
                 onWidthChanged: refresh()
                 onImageLoaded: requestPaint()
@@ -142,15 +154,15 @@ Panel {
             // How far it is, while there is no seek bar.
             Rectangle {
                 visible: !panel.full && seek.visible
-                anchors.bottom: parent.bottom
-                width: parent.width * seek.progress; height: 4
+                // From where the rounded corner ends.
+                anchors { left: parent.left; leftMargin: 5; bottom: parent.bottom }
+                width: (parent.width - 5) * seek.progress; height: 4
                 color: "white"
             }
-            // Without a clip, covering the left corners with the bar's black is
-            // enough to round them: it is drawn in software, which has no masks.
-            // The right side is clipped off.
+            // In software without a clip, covering the left corners with the
+            // bar's black is enough to round them. The right side is clipped off.
             Rectangle {
-                visible: !SpotifyCanvas.behind
+                visible: !SpotifyCanvas.behind && !art.gpu
                 anchors { fill: parent; margins: -4; rightMargin: -20 }
                 color: "transparent"
                 radius: card.radius + 4

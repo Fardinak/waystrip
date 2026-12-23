@@ -1,4 +1,5 @@
 import QtQuick
+import qs.services
 
 // A slider for one level, such as volume or brightness. It only shows
 // `value` and reports where it is touched through `moved`, so what it
@@ -27,9 +28,13 @@ Rectangle {
     implicitWidth: 460
     implicitHeight: 60
     radius: 10
-    color: "#1c1c1e"
+    readonly property bool frosted: SpotifyCanvas.frost !== null
+    color: frosted ? "transparent" : "#1c1c1e"
     border.color: "#3a3a3c"
+    border.width: frosted ? 0 : 1
     opacity: ready ? 1 : 0.4
+
+    Glass { shape: slider; tint: "#b31c1c1e" }
 
     Icon {
         id: symbol
@@ -76,7 +81,7 @@ Rectangle {
             height: width; radius: width / 2
             x: slider.value * (track.width - 26) + 13 - width / 2
             color: slider.muted ? "#aeaeb2" : "white"
-            border.color: slider.color; border.width: 3
+            border.color: "#1c1c1e"; border.width: 3
         }
     }
 
