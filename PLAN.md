@@ -64,11 +64,14 @@ checked by using the bar.
       after, and the driver gets the backlight back when `waystripd` stops.
 - [x] Suspend and resume (2026-12-21): display, touch and keys work after waking.
 - [x] Upgrade from quickshell-dfr: no leftover rule forces configuration 2 at boot.
+- [x] `gpu = true` (2026-12-23): suspend and resume, clips fading between tracks,
+      and a clip's full 30 fps. Battery use with a `"full"` clip at 15 fps is the
+      same as in software as far as could be told: 7.49 W against 7.44 for the
+      whole computer, over four rounds of 3 minutes each, which differed by -0.06
+      to +0.18 W.
 
 ## To verify on hardware
 
-- [ ] `gpu = true`: battery use against software. (2026-12-23: suspend and resume,
-      clips fading between tracks, and a clip's full 30 fps work on the panel.)
 - [ ] Reboot: firmware keys until login, bar after login, firmware keys at the
       login screen and after shutdown starts.
 
