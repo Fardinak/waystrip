@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """A playing MPRIS player for the harness, on the session bus.
 
-fake-player.py LOG [KEY=VALUE...]   entry, title, artist, url, art, track
+fake-player.py LOG [KEY=VALUE...]   entry, title, artist, url, art, track, next
 
+`next` has the urls that Next goes to, separated by spaces.
 Appends the controls it receives to LOG, after a "ready" line.
 """
 import sys
@@ -10,8 +11,11 @@ import sys
 from gi.repository import Gio, GLib
 
 log_path = sys.argv[1]
-given = {"entry": "", "title": "A Track", "artist": "An Artist", "url": "", "art": "", "track": "/track/1"}
+given = {"entry": "", "title": "A Track", "artist": "An Artist", "url": "", "art": "", "track": "/track/1",
+         "next": ""}
 given.update(argument.split("=", 1) for argument in sys.argv[2:])
+
+urls = given["next"].split()
 
 PATH = "/org/mpris/MediaPlayer2"
 PLAYER = "org.mpris.MediaPlayer2.Player"
@@ -64,6 +68,11 @@ def log(line):
         file.write(line + "\n")
 
 
+def changed(bus, name):
+    bus.emit_signal(None, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                    V("(sa{sv}as)", (PLAYER, {name: properties()[name]}, [])))
+
+
 def call(bus, _sender, _path, _interface, method, params, invocation):
     global playing, position
     log(" ".join([method, *map(str, params.unpack())]))
@@ -71,9 +80,10 @@ def call(bus, _sender, _path, _interface, method, params, invocation):
         position = params.unpack()[1]
     elif method in ("PlayPause", "Play", "Pause"):
         playing = method == "Play" or (method == "PlayPause" and not playing)
-        changed = {"PlaybackStatus": properties()["PlaybackStatus"]}
-        bus.emit_signal(None, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
-                        V("(sa{sv}as)", (PLAYER, changed, [])))
+        changed(bus, "PlaybackStatus")
+    elif method == "Next" and urls:
+        metadata["xesam:url"] = V("s", urls.pop(0))
+        changed(bus, "Metadata")
     invocation.return_value(None)
 
 

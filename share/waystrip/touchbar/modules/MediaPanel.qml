@@ -13,10 +13,11 @@ Panel {
 
     active: player !== null
     wantsFull: media.current
-    miniWidth: 171
+    miniWidth: art.smallWidth + 87
 
     NowPlaying { id: media }
     SourceIcon { id: origin; player: media.player }
+    YouTubeArt { id: youtube; url: origin.url }
     Binding { target: SpotifyCanvas; property: "player"; value: media.player }
     Binding { target: SpotifyCanvas; property: "inBar"; value: backdrop.visible }
 
@@ -54,11 +55,12 @@ Panel {
         Item {
             id: art
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: panel.full ? height : 84
+            width: panel.full && !youtube.wide ? height : smallWidth
+            readonly property real smallWidth: youtube.wide ? Math.round(height * 16 / 9) : 84
             clip: true
 
             // Without artwork the source's icon takes its place.
-            readonly property bool iconOnly: cover.source == "" && badge.status === Image.Ready
+            readonly property bool iconOnly: cover.source == "" && !youtubeCover.visible && badge.status === Image.Ready
 
             Rectangle {
                 anchors.fill: parent
@@ -87,6 +89,18 @@ Panel {
                     cache: false
                     retainWhileLoading: true
                     onStatusChanged: rounded.refresh()
+                }
+                // Over the player's own artwork. An image of its own, as `cover`
+                // keeps the last one while it loads the next.
+                Image {
+                    id: youtubeCover
+                    anchors.fill: parent
+                    visible: status === Image.Ready
+                    source: youtube.image
+                    sourceSize: Qt.size(84, 84)
+                    fillMode: Image.PreserveAspectCrop
+                    clip: true
+                    asynchronous: true
                 }
             }
             // The artwork with its left corners cut off, as there is a clip

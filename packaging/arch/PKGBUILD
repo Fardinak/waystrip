@@ -8,7 +8,7 @@ arch=('x86_64')
 url='https://github.com/Fardinak/waystrip'
 license=('MIT')
 depends=('glibc' 'libgcc' 'libxkbcommon' 'pixman' 'quickshell' 'systemd-libs')
-optdepends=('python: site icons for browser tabs in the media panel, emoji and word suggestions, Spotify clips'
+optdepends=('python: site icons and YouTube artwork in the media panel, emoji and word suggestions, Spotify clips'
             'ffmpeg: Spotify clips behind the bar'
             'hunspell: finds misspelled words for the word suggestions'
             'hunspell-en_us: English dictionary for the word suggestions')

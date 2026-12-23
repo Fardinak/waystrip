@@ -13,9 +13,10 @@ Item {
     // Lookups aren't reactive; reading the list repeats them once it has loaded.
     readonly property var app: player && DesktopEntries.applications.values.length > 0
         ? lookup(player.desktopEntry) ?? lookup(player.identity) : null
-    // Such as "https://www.youtube.com"; empty unless the player is a browser.
-    readonly property string site: app?.categories.includes("WebBrowser")
-        ? /^https?:\/\/[^\/?#]+/.exec(String(player?.metadata["xesam:url"] ?? ""))?.[0] ?? "" : ""
+    // The tab's address; empty unless the player is a browser.
+    readonly property string url: app?.categories.includes("WebBrowser") ? String(player?.metadata["xesam:url"] ?? "") : ""
+    // Such as "https://www.youtube.com".
+    readonly property string site: /^https?:\/\/[^\/?#]+/.exec(url)?.[0] ?? ""
     readonly property string siteName: site.replace(/^https?:\/\/(www\.)?/, "")
 
     // Icons found so far, by site.
