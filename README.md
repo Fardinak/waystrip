@@ -492,7 +492,9 @@ time. The shell took about 40 MB more memory without a clip, and up to 80 MB of
 graphics memory with one, which may partly overlap.
 
 Restart `waystrip.service` after changing it. With two GPUs, Intel's is used.
-Without a usable one, the shell draws in software. Put items at whole pixels:
+Without a usable one, or if the shell exits three times in a row soon after
+starting, it draws in software until `waystrip` restarts. To pick a GPU yourself,
+set `WAYSTRIP_RENDER_NODE` for the service, to `/dev/dri/renderD129` for example. Put items at whole pixels:
 between two, their edges are blended, where the software renderer would snap.
 
 ### Other toolkits

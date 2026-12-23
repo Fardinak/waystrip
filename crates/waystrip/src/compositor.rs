@@ -330,7 +330,7 @@ impl DmabufHandler for State {
                 let _ = notifier.successful::<State>();
             }
             Err(error) => {
-                self.gpu_failed(&error);
+                self.gpu_failed(&format_args!("unusable GPU buffer: {error}"));
                 notifier.failed();
             }
         }

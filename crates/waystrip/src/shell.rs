@@ -16,6 +16,8 @@ use crate::config::ShellChoice;
 const FAST_EXIT: Duration = Duration::from_secs(10);
 /// Consecutive fast exits after which we stop trying hard.
 pub const GIVE_UP_AFTER: u32 = 4;
+/// Consecutive fast exits after which it no longer gets the GPU.
+const GPU_TRIES: u32 = 3;
 const SLOW_RETRY: Duration = Duration::from_secs(60);
 
 /// Restart delays: 0.5 s, 1 s, 2 s, 4 s, then once a minute.
@@ -36,6 +38,11 @@ impl Backoff {
         } else {
             Duration::from_millis(250 << self.fast_exits)
         }
+    }
+
+    /// The shell exited soon after each of several starts in a row.
+    pub fn keeps_exiting(&self) -> bool {
+        self.fast_exits >= GPU_TRIES
     }
 
     pub fn gave_up(&self) -> bool {

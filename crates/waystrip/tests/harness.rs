@@ -90,6 +90,11 @@ impl Harness {
     /// With `media`, a player is playing on the harness's session bus; its
     /// items are the player's KEY=VALUE arguments (see fake-player.py).
     fn start_with(config: Option<&str>, media: Option<&[&str]>) -> Harness {
+        Harness::start_env(config, media, &[])
+    }
+
+    /// With `env` for waystrip.
+    fn start_env(config: Option<&str>, media: Option<&[&str]>, env: &[(&str, &str)]) -> Harness {
         let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"));
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = runtime.join(format!("qwt-{}-{n}", std::process::id()));
@@ -128,6 +133,7 @@ impl Harness {
             .env("WAYSTRIP_DATA_DIR", repo().join("share/waystrip"))
             .env(waystrip_proto::SOCKET_ENV, &session)
             .env("WAYSTRIP_FAKE_DEVICES", "1")
+            .envs(env.iter().copied())
             .env(
                 "RUST_LOG",
                 std::env::var("WAYSTRIP_TEST_LOG").unwrap_or_else(|_| "info".into()),
@@ -1530,6 +1536,62 @@ fn failure_followed_by_revoke_is_not_a_release() {
     h.expect_min_brightness();
     h.revoke();
     h.quiet(Duration::from_secs(2));
+}
+
+/// Runs `command` with `gpu = true` and says how each start was told to draw,
+/// once there were `starts`. `{log}` in `command` is where it notes that.
+fn backends(command: &str, node: &str, starts: usize) -> (Vec<String>, String) {
+    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let log = std::env::temp_dir().join(format!("waystrip-backends-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_file(&log);
+    let command = command.replace("{log}", log.to_str().unwrap());
+    let config = with_gpu(&format!("command = \"{command}\"\n"));
+    let mut h = Harness::start_env(Some(&config), None, &[("WAYSTRIP_RENDER_NODE", node)]);
+    h.accept();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let seen = loop {
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        let seen: Vec<String> = text.lines().map(str::to_owned).collect();
+        if seen.len() >= starts || Instant::now() > deadline {
+            break seen;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    h.quiet(Duration::from_millis(500));
+    let _ = std::fs::remove_file(&log);
+    (seen, h.log())
+}
+
+/// Stays when it is to draw in software, and exits at once otherwise.
+const NO_GPU_SHELL: &str =
+    "echo $QT_QUICK_BACKEND >> {log}; [ $QT_QUICK_BACKEND = software ] && exec sleep 1000";
+
+#[test]
+fn without_a_gpu_the_shell_draws_in_software() {
+    let (seen, log) = backends(NO_GPU_SHELL, "/dev/dri/none", 1);
+    assert_eq!(seen, ["software"], "{log}");
+    assert!(log.contains("/dev/dri/none"), "{log}");
+}
+
+#[test]
+fn a_shell_that_keeps_exiting_loses_the_gpu() {
+    // Any node will do, as nothing draws on it.
+    let (seen, log) = backends(NO_GPU_SHELL, "/dev/null", 4);
+    assert_eq!(seen, ["rhi", "rhi", "rhi", "software"], "{log}");
+}
+
+#[test]
+fn an_unreadable_gpu_buffer_is_refused_and_the_next_shell_gets_no_gpu() {
+    if Command::new("python3").arg("--version").output().is_err() {
+        eprintln!("needs python3; skipping");
+        return;
+    }
+    let client = repo().join("crates/waystrip/tests/bad-gpu-client.py");
+    let command = format!("exec python3 {} {{log}}", client.display());
+    let (seen, log) = backends(&command, "/dev/null", 2);
+    assert_eq!(seen, ["rhi", "software"], "{log}");
+    assert!(log.contains("refused"), "{log}");
+    assert!(log.contains("unusable GPU buffer"), "{log}");
 }
 
 #[test]

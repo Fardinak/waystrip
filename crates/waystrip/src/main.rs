@@ -8,6 +8,7 @@
 //! - `WAYSTRIP_FAKE_DEVICES=1`: test mode, see `tests/harness.rs`
 //! - `WAYSTRIP_CLIPS`: what a panel flush sends: `damage` (default), `bands` or `full`;
 //!   see `panel.rs`
+//! - `WAYSTRIP_RENDER_NODE`: the GPU for `gpu = true`, such as `/dev/dri/renderD128`
 //! - `RUST_LOG`: log filter, default `info`; `waystrip::panel=debug` logs every flush
 
 mod compositor;

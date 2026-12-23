@@ -67,7 +67,7 @@ checked by using the bar.
 
 ## To verify on hardware
 
-- [ ] `gpu = true`: looks right, and suspend works. (2026-12-23: a clip keeps its
+- [ ] `gpu = true`: looks right, suspend works, and battery use against software. (2026-12-23: a clip keeps its
       full 30 fps on the panel.)
 - [ ] Reboot: firmware keys until login, bar after login, firmware keys at the
       login screen and after shutdown starts.

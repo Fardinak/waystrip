@@ -9,6 +9,7 @@
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use anyhow::Context;
 use smithay::backend::allocator::dmabuf::{
     Dmabuf, DmabufMapping, DmabufMappingMode, DmabufSyncFlags, WeakDmabuf,
 };
@@ -26,6 +27,8 @@ const FORMATS: [Fourcc; 4] = [
     Fourcc::Xbgr8888,
 ];
 
+const NODE_ENV: &str = "WAYSTRIP_RENDER_NODE";
+
 /// Tells clients which GPU to use and that buffers must be linear. Without
 /// this global Mesa falls back to llvmpipe and `wl_shm`.
 pub fn advertise(
@@ -33,7 +36,9 @@ pub fn advertise(
     display: &DisplayHandle,
 ) -> anyhow::Result<DmabufGlobal> {
     let node = render_node().ok_or_else(|| anyhow::anyhow!("no GPU render node"))?;
-    let device = std::fs::metadata(&node)?.rdev();
+    let device = std::fs::metadata(&node)
+        .with_context(|| node.display().to_string())?
+        .rdev();
     let formats = FORMATS.map(|code| Format {
         code,
         modifier: Modifier::Linear,
@@ -45,7 +50,11 @@ pub fn advertise(
 
 /// The render node to draw on, preferring Intel's: models with a second GPU
 /// would otherwise keep it awake, and reading back from its memory is slow.
+/// `WAYSTRIP_RENDER_NODE` overrides it.
 fn render_node() -> Option<PathBuf> {
+    if let Some(node) = std::env::var_os(NODE_ENV) {
+        return Some(node.into());
+    }
     let mut nodes: Vec<(bool, PathBuf)> = std::fs::read_dir("/sys/class/drm")
         .ok()?
         .flatten()

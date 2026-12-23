@@ -100,7 +100,7 @@ pub struct State {
     pub dmabuf_state: DmabufState,
     /// Set while the shell may draw on the GPU.
     dmabuf_global: Option<DmabufGlobal>,
-    /// A GPU buffer was unusable: software rendering until we restart.
+    /// It didn't work out: software rendering until we restart.
     gpu_broken: bool,
     pub seat_state: SeatState<State>,
     pub seat: Seat<State>,
@@ -1058,9 +1058,9 @@ impl State {
         self.dmabuf_global.is_some()
     }
 
-    /// The client is about to be disconnected; its replacement gets no GPU.
-    pub fn gpu_failed(&mut self, error: &dyn std::error::Error) {
-        tracing::error!("unusable GPU buffer: {error}; the shell will draw in software");
+    /// From its next start on, the shell gets no GPU.
+    pub fn gpu_failed(&mut self, reason: &dyn std::fmt::Display) {
+        tracing::error!("{reason}; from its next start the shell draws in software");
         self.gpu_broken = true;
     }
 
@@ -1091,6 +1091,9 @@ impl State {
             ran.as_secs_f64(),
             delay.as_secs_f64()
         );
+        if self.backoff.keeps_exiting() && self.dmabuf_global.is_some() {
+            self.gpu_failed(&"the shell keeps exiting with `gpu = true`");
+        }
         if self.backoff.gave_up() {
             let origin = self
                 .shell_origin
