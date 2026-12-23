@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """A playing MPRIS player for the harness, on the session bus.
 
-fake-player.py LOG [KEY=VALUE...]   entry, title, artist, url, art, track
+fake-player.py LOG [KEY=VALUE...]   entry, title, artist, url, art, track, next
+
+Next goes on to the track id `next`, if given.
 
 Appends the controls it receives to LOG, after a "ready" line.
 """
@@ -10,7 +12,7 @@ import sys
 from gi.repository import Gio, GLib
 
 log_path = sys.argv[1]
-given = {"entry": "", "title": "A Track", "artist": "An Artist", "url": "", "art": "", "track": "/track/1"}
+given = {"entry": "", "title": "A Track", "artist": "An Artist", "url": "", "art": "", "track": "/track/1", "next": ""}
 given.update(argument.split("=", 1) for argument in sys.argv[2:])
 
 PATH = "/org/mpris/MediaPlayer2"
@@ -69,6 +71,10 @@ def call(bus, _sender, _path, _interface, method, params, invocation):
     log(" ".join([method, *map(str, params.unpack())]))
     if method == "SetPosition":
         position = params.unpack()[1]
+    elif method == "Next" and given["next"]:
+        metadata["mpris:trackid"] = V("o", given["next"])
+        bus.emit_signal(None, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                        V("(sa{sv}as)", (PLAYER, {"Metadata": V("a{sv}", metadata)}, [])))
     elif method in ("PlayPause", "Play", "Pause"):
         playing = method == "Play" or (method == "PlayPause" and not playing)
         changed = {"PlaybackStatus": properties()["PlaybackStatus"]}

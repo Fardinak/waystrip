@@ -34,7 +34,7 @@ Rectangle {
     border.width: frosted ? 0 : 1
     opacity: ready ? 1 : 0.4
 
-    Glass { shape: slider; tint: "#b31c1c1e" }
+    Glass { shape: slider; tint: SpotifyCanvas.blend("#1c1c1e", "#b31c1c1e") }
 
     Icon {
         id: symbol

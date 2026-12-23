@@ -24,14 +24,10 @@ Panel {
         id: card
         anchors { left: parent.left; right: keys.left; rightMargin: 3; top: parent.top; bottom: parent.bottom }
         radius: 10
-        color: SpotifyCanvas.behind ? "transparent" : "#1c1c1e"
-
+        color: SpotifyCanvas.blend("#1c1c1e", "#001c1c1e")
         // Squared off where the keys join on.
-        Rectangle {
-            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-            width: card.radius
-            color: card.color
-        }
+        topRightRadius: 0
+        bottomRightRadius: 0
 
         CanvasClip {
             id: backdrop
@@ -47,7 +43,7 @@ Panel {
             id: seek
             anchors { left: art.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             player: panel.player
-            overClip: Boolean(backdrop.visible || SpotifyCanvas.behind)
+            overClip: backdrop.visible || SpotifyCanvas.behind ? SpotifyCanvas.strength : 0
             opacity: panel.full ? 1 : 0
             visible: (player?.lengthSupported ?? false) && length > 0
         }

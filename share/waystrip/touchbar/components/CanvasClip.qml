@@ -14,6 +14,14 @@ Item {
     readonly property alias image: frames
 
     clip: true
+    opacity: SpotifyCanvas.strength
+
+    Binding {
+        when: view.sheet !== null
+        target: SpotifyCanvas
+        property: "loaded"
+        value: frames.status === Image.Ready
+    }
 
     Image {
         id: frames

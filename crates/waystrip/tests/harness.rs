@@ -969,7 +969,8 @@ fn spotify_clip_plays_behind_the_bar() {
         bar.display()
     );
     let track = "track=/com/spotify/track/aaaaaaaaaaaaaaaaaaaaaa";
-    let mut h = Harness::start_with(Some(&config), Some(&[track]));
+    let next = "next=/com/spotify/track/bbbbbbbbbbbbbbbbbbbbbb";
+    let mut h = Harness::start_with(Some(&config), Some(&[track, next]));
     let profile = bar.join("profile");
     let mut daemon = Command::new("python3")
         .arg(repo().join("crates/waystrip/tests/fake-power-profiles.py"))
@@ -1021,6 +1022,26 @@ fn spotify_clip_plays_behind_the_bar() {
     tap(MEDIA_PLAY_X);
     assert_eq!(seen(&h), [true, true], "it doesn't go on");
 
+    // How much of the clip shows, over a second: red and blue add up to the
+    // same in both frames.
+    let gap = WIDTH * 30 + (CHEVRON_X - 36 - 14) as usize;
+    let levels = |h: &Harness| {
+        let mut levels = std::collections::BTreeSet::new();
+        for _ in 0..100 {
+            let p = h.frame()[gap];
+            levels.insert((p >> 16 & 0xff) + (p & 0xff));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        levels
+    };
+    // The next track has the same clip, which just goes on.
+    h.touch_down(0, MEDIA_NEXT_X, 30);
+    std::thread::sleep(Duration::from_millis(50));
+    h.touch_up(0);
+    assert_eq!(Vec::from_iter(levels(&h)), [0xaa]);
+    let asked = std::fs::read_to_string(bar.join("asked.log")).unwrap();
+    assert!(asked.contains("\nbbbbbbbbbbbbbbbbbbbbbb "), "{asked}");
+
     std::fs::write(&profile, "power-saver").unwrap();
     std::thread::sleep(Duration::from_millis(700));
     assert_eq!(seen(&h), [false, false], "the clip shows in power saver");
@@ -1030,9 +1051,12 @@ fn spotify_clip_plays_behind_the_bar() {
             .lines()
             .count()
     };
-    assert_eq!(lookups(), 1);
+    assert_eq!(lookups(), 2);
     std::fs::write(&profile, "balanced").unwrap();
-    std::thread::sleep(Duration::from_millis(1000));
+    let levels = levels(&h);
+    assert_eq!(levels.first(), Some(&0));
+    assert_eq!(levels.last(), Some(&0xaa));
+    assert!(levels.len() > 4, "no fade in: {levels:?}");
     assert_eq!(seen(&h), [true, true], "the clip didn't come back");
     drop(h);
     let _ = std::fs::remove_dir_all(&bar);

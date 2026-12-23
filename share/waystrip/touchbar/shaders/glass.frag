@@ -12,6 +12,7 @@ layout(std140, binding = 0) uniform buf {
     vec2 bar;       // size of the whole bar
     vec2 sheet;     // size of the image with all frames
     vec2 origin;    // of the frame shown, in the image
+    float strength; // of the clip, 0 to 1
 };
 layout(binding = 1) uniform sampler2D frames;
 
@@ -46,5 +47,5 @@ void main() {
     vec3 clip = blurred(behind);
     float gray = dot(clip, vec3(0.2126, 0.7152, 0.0722));
     clip = clamp(mix(vec3(gray), clip, SATURATION), 0.0, 1.0);
-    color = vec4(tint.rgb + clip * (1.0 - tint.a), 1.0) * cover * qt_Opacity;
+    color = vec4(tint.rgb + clip * strength * (1.0 - tint.a), 1.0) * cover * qt_Opacity;
 }

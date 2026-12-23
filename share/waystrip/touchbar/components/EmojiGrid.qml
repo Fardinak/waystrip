@@ -161,9 +161,10 @@ Item {
         // Squared off where the key joins on.
         topRightRadius: 0
         bottomRightRadius: 0
-        color: SpotifyCanvas.frost ? "transparent" : SpotifyCanvas.behind ? SpotifyCanvas.face : "#1c1c1e"
+        readonly property color tint: SpotifyCanvas.blend("#1c1c1e", SpotifyCanvas.face)
+        color: SpotifyCanvas.frost ? "transparent" : tint
 
-        Glass { shape: box }
+        Glass { shape: box; tint: box.tint }
 
         component Cell: Item {
             id: cell

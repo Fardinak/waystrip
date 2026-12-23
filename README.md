@@ -177,6 +177,8 @@ It needs the Spotify app (the Flatpak or a native package), `python3` and
   clip is then downloaded from Spotify, without your account. That data is
   Spotify's own and undocumented, so an update of the app may stop this from
   working. The bar then looks as it does without a clip.
+- When the track changes, the clip fades out and the next one in. If they have
+  the same clip, it just goes on.
 - A new clip took 3 to 11 seconds to show, one seen before a moment. The last
   30 or so are kept, in Quickshell's cache folder.
 

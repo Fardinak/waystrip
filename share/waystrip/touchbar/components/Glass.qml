@@ -22,6 +22,7 @@ Loader {
         readonly property point origin: Qt.point(-(frames?.x ?? 0), -(frames?.y ?? 0))
         readonly property size bar: Qt.size(frames?.parent.width ?? 1, frames?.parent.height ?? 1)
 
+        readonly property real strength: SpotifyCanvas.strength
         readonly property color tint: glass.tint
         readonly property size size: Qt.size(width, height)
         readonly property vector4d radii: Qt.vector4d(glass.shape.topLeftRadius, glass.shape.topRightRadius,

@@ -31,10 +31,26 @@ Singleton {
         /\/com\/spotify\/track\/(\w{22})\b/.exec(String(player?.metadata["mpris:trackid"] ?? ""))?.[1] ?? ""
     // By width: { path, frames }. Empty until there is a clip for the track.
     property var clips: ({})
+    // Those on the bar: still the last track's while they fade out.
+    property var shown: ({})
+    // Set by CanvasClip: whether the image is there to draw.
+    property bool loaded: false
+    // How much of the clip shows, 0 to 1. Everything that looks different over
+    // a clip follows it, so that nothing changes at once.
+    property real strength: shown === clips && loaded ? 1 : 0
+    Behavior on strength { NumberAnimation { duration: 350; easing.type: Easing.InOutQuad } }
+    onStrengthChanged: swap()
+    onClipsChanged: swap()
+    function swap() {
+        if (strength === 0 && shown !== clips) {
+            frame = 0
+            shown = clips
+        }
+    }
     // Covers the seek bar at its widest, without the status.
     readonly property int barSpan: 1280
-    readonly property var barClip: mode === "bar" ? clips[gpu ? 1080 : barSpan] ?? null : null
-    readonly property var fullClip: mode === "full" ? clips[gpu ? 1080 : 2008] ?? null : null
+    readonly property var barClip: mode === "bar" ? shown[gpu ? 1080 : barSpan] ?? null : null
+    readonly property var fullClip: mode === "full" ? shown[gpu ? 1080 : 2008] ?? null : null
 
     // Set by the window, once it knows what draws it: "gpu" or "software".
     property string renderer: ""
@@ -51,7 +67,14 @@ Singleton {
 
     // Keys let some of it through then. Blurred, it can be more without
     // getting in the way of what is on them.
-    readonly property color face: frost ? "#a62c2c2e" : behind ? "#d92c2c2e" : "#2c2c2e"
+    readonly property color face: blend("#2c2c2e", frost ? "#a62c2c2e" : "#d92c2c2e")
+
+    // From `off` without a clip behind the whole bar to `on` with all of it.
+    function blend(off, on) { return mix(off, on, behind ? strength : 0) }
+    function mix(from, to, amount) {
+        const a = Qt.color(from), b = Qt.color(to), at = (x, y) => x + (y - x) * amount
+        return Qt.rgba(at(a.r, b.r), at(a.g, b.g), at(a.b, b.b), at(a.a, b.a))
+    }
 
     property int frame: 0
     readonly property int frames: (barClip ?? fullClip)?.frames ?? 0
@@ -66,9 +89,15 @@ Singleton {
     onWantedChanged: find()
     Component.onCompleted: find()
 
+    // The clip of the last track stays for a moment, in case this one's is
+    // found at once, or is the same.
+    Timer { id: late; interval: 600; onTriggered: root.clips = {} }
+
     function find() {
-        clips = {}
-        frame = 0
+        if (wanted)
+            late.restart()
+        else
+            found({})
         if (finder.running) {
             // Starts again for the new track once it has stopped.
             finder.running = false
@@ -76,6 +105,12 @@ Singleton {
             finder.wanted = wanted
             finder.running = true
         }
+    }
+
+    function found(next) {
+        late.stop()
+        if (JSON.stringify(next) !== JSON.stringify(clips))
+            clips = next
     }
 
     Process {
@@ -88,7 +123,7 @@ Singleton {
                 if (finder.wanted !== root.wanted || !text.trim())
                     return
                 try {
-                    root.clips = JSON.parse(text)
+                    root.found(JSON.parse(text))
                 } catch (e) {
                     console.warn("canvas:", e)
                 }

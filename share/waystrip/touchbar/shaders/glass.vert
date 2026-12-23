@@ -13,6 +13,7 @@ layout(std140, binding = 0) uniform buf {
     vec2 bar;
     vec2 sheet;
     vec2 origin;
+    float strength;
 };
 
 void main() {
