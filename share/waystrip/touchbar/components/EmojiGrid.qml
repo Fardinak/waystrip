@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services
 
 // Every emoji in one row to swipe through, in sections: those found for the
 // word being typed, the most used, then each category. The key at its right
@@ -156,14 +157,10 @@ Item {
     Rectangle {
         anchors { left: parent.left; right: category.left; rightMargin: 3; top: parent.top; bottom: parent.bottom }
         radius: 10
-        color: "#1c1c1e"
-
         // Squared off where the key joins on.
-        Rectangle {
-            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-            width: parent.radius
-            color: parent.color
-        }
+        topRightRadius: 0
+        bottomRightRadius: 0
+        color: SpotifyCanvas.behind ? SpotifyCanvas.face : "#1c1c1e"
 
         component Cell: Item {
             id: cell

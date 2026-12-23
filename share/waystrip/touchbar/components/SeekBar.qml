@@ -9,6 +9,8 @@ Item {
     id: bar
 
     property MprisPlayer player
+    // There is a clip underneath: let it show through.
+    property bool overClip: false
     readonly property real length: player?.length ?? 0
     readonly property bool seekable: (player?.canSeek ?? false) && (player?.positionSupported ?? false)
     // How much of the right side the times take.
@@ -38,7 +40,13 @@ Item {
         id: fill
         width: bar.width * bar.progress
         height: parent.height
-        color: area.pressed ? "#5c5c60" : "#48484a"
+        color: bar.overClip ? "transparent" : area.pressed ? "#5c5c60" : "#48484a"
+    }
+    // Over a clip, what is left of the track is darker instead.
+    Rectangle {
+        visible: bar.overClip
+        anchors { left: fill.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        color: area.pressed ? "#8c000000" : "#73000000"
     }
     Rectangle {
         x: Math.max(0, Math.min(bar.width - width, fill.width - width / 2))

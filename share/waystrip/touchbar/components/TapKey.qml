@@ -1,4 +1,5 @@
 import QtQuick
+import qs.services
 
 // Looks like a Key, but runs QML when tapped instead of sending a key.
 Rectangle {
@@ -20,21 +21,14 @@ Rectangle {
     implicitWidth: 104
     implicitHeight: 60
     radius: 10
-    color: key.down ? "#6e6e73" : "#2c2c2e"
+    color: key.down ? "#6e6e73" : SpotifyCanvas.face
     Behavior on color { ColorAnimation { duration: key.down ? 0 : 160 } }
 
-    Rectangle {
-        visible: !key.first
-        color: key.color
-        width: key.radius; height: key.height
-        anchors.left: parent.left
-    }
-    Rectangle {
-        visible: !key.last
-        color: key.color
-        width: key.radius; height: key.height
-        anchors.right: parent.right
-    }
+    // Square inner corners in a group.
+    topLeftRadius: first ? radius : 0
+    bottomLeftRadius: topLeftRadius
+    topRightRadius: last ? radius : 0
+    bottomRightRadius: topRightRadius
 
     Icon { anchors.centerIn: parent; name: key.icon; size: key.iconSize }
 

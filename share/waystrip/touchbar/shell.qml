@@ -10,6 +10,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.components
 import qs.modules
+import qs.services
 
 ShellRoot {
     id: shell
@@ -31,12 +32,39 @@ ShellRoot {
     property bool suggestions: false
     // Dictionaries to check with, one for each script: "en_US,fa_IR".
     property string languages: "en_US"
+    // Spotify's looping clip of the track (services/SpotifyCanvas.qml). Needs
+    // the Spotify app, python3 and ffmpeg, and the "strip" layout. Always off in
+    // the power saver profile.
+    //   "bar"   behind the seek bar
+    //   "full"  behind the whole Touch Bar
+    //   "off"
+    property string canvasMode: "off"
+    // Its frames per second, 1 to 30. More is smoother, but takes more CPU.
+    property int canvasFps: 15
+    Component.onCompleted: {
+        SpotifyCanvas.fps = Math.max(1, Math.min(30, canvasFps))
+        SpotifyCanvas.mode = canvasMode
+    }
 
     PanelWindow {
         anchors { left: true; right: true; top: true; bottom: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "waystrip-touchbar"
         color: "black"
+
+        CanvasClip {
+            anchors.fill: parent
+            visible: SpotifyCanvas.behind
+            sheet: SpotifyCanvas.fullClip
+        }
+        // Black corners, so it doesn't shine past those of the outer keys.
+        Rectangle {
+            visible: SpotifyCanvas.behind
+            anchors { fill: parent; margins: -4 }
+            color: "transparent"
+            radius: 14
+            border.color: "black"; border.width: 4
+        }
 
         Item {
             anchors.fill: parent
