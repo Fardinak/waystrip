@@ -162,13 +162,12 @@ It needs the Spotify app (the Flatpak or a native package), `python3` and
 
   | | 15 fps (default) | 30 fps |
   |---|---|---|
-  | `"bar"` | 3.4% | 6.3% |
-  | `"full"` | 6% | 10% |
+  | `"bar"` | 2.6% | 5% |
+  | `"full"` | 4.4% | 10% |
 
   Without a clip it was 0.3%. Memory use goes up by up to about 100 MB.
 - With [`gpu = true`](#gpu-rendering-experimental), keys over a `"full"` clip are
-  frosted glass. That took 7% at 15 fps and 13.7% at 30, against 5.9% and 10.8%
-  on the GPU without it.
+  frosted glass.
 
   ![Frosted keys over a clip](docs/images/canvas-glass.png)
 
@@ -481,13 +480,14 @@ playing, the shell and `waystrip` together took this much of one CPU core:
 
 | | Software | GPU |
 |---|---|---|
-| `"bar"`, 15 fps | 3.2% | 4.9% |
-| `"full"`, 15 fps | 5.9% | 5.7% |
-| `"bar"`, 30 fps | 6.0% | 8.6% |
-| `"full"`, 30 fps | 11.1% | 10.3% |
+| `"bar"`, 15 fps | 2.6% | 3.7% |
+| `"full"`, 15 fps | 4.4% | 5.3% |
+| `"bar"`, 30 fps | 5.0% | 6.8% |
+| `"full"`, 30 fps | 10.0% | 10.4% |
 
-The GPU was also busy for up to 2.4% of the time, and the shell took about 30 MB
-more memory, not counting the GPU's own.
+That is with frosted keys in `"full"`. The GPU was also busy for up to 3% of the
+time. The shell took about 40 MB more memory without a clip, and up to 80 MB of
+graphics memory with one, which may partly overlap.
 
 Restart `waystrip.service` after changing it. With two GPUs, Intel's is used.
 Without a usable one, the shell draws in software. Put items at whole pixels:

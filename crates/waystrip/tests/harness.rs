@@ -946,12 +946,13 @@ fn spotify_clip_plays_behind_the_bar() {
     assert!(copied.success());
     write_clip(&bar.join("1280.png"), 1280, &COLORS);
     write_clip(&bar.join("2008.png"), 2008, &COLORS);
+    write_clip(&bar.join("1080.png"), 1080, &COLORS);
     // Finds the clip at once, and logs what it was asked for.
     std::fs::write(
         bar.join("scripts/canvas.py"),
         format!(
             "import json, sys\nopen('{0}/asked.log', 'a').write(' '.join(sys.argv[1:]) + '\\n')\n\
-             print(json.dumps({{w: {{'path': f'{0}/{{w}}.png', 'frames': 2}} for w in ('1280', '2008')}}))\n",
+             print(json.dumps({{w: {{'path': f'{0}/{{w}}.png', 'frames': 2}} for w in ('1080', '1280', '2008')}}))\n",
             bar.display()
         ),
     )
@@ -1002,7 +1003,11 @@ fn spotify_clip_plays_behind_the_bar() {
     assert_eq!(seen(&h), [true, true], "the clip doesn't play");
     let asked = std::fs::read_to_string(bar.join("asked.log")).unwrap();
     assert!(asked.starts_with("aaaaaaaaaaaaaaaaaaaaaa "), "{asked}");
-    assert!(asked.ends_with(" 15 1280x60 2008x60\n"), "{asked}");
+    let sizes = match std::env::var_os("WAYSTRIP_TEST_GPU").is_some_and(|v| v == "1") {
+        true => " 15 1080x52\n",
+        false => " 15 1280x60 2008x60\n",
+    };
+    assert!(asked.ends_with(sizes), "{asked}");
 
     let tap = |x| {
         h.touch_down(0, x, 30);
@@ -1069,7 +1074,7 @@ fn gpu_keys_are_frosted_glass() {
     std::fs::write(
         bar.join("scripts/canvas.py"),
         format!(
-            "import json\nprint(json.dumps({{'2008': {{'path': '{}', 'frames': {frames}}}}}))\n",
+            "import json\nprint(json.dumps({{'1080': {{'path': '{}', 'frames': {frames}}}}}))\n",
             bar.join(clip).display()
         ),
     )

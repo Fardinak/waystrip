@@ -78,6 +78,9 @@ checked by using the bar.
   Quickshell's error message on the panel. It works, but it is not pretty.
 - Idle dimming from QML (`Strip.backlight("dim")` after a timeout).
 - Making `gpu = true` (linear dmabufs from the shell) more than an experiment.
+  Letting the GPU rotate the frame into the panel's buffer works (tried
+  2026-12-23), but isn't worth it: it takes 0.15 ms of CPU time a frame instead
+  of 0.41, for 29 MB of memory and a full-panel update for every small change.
 - Forwarding the desktop's toplevels (`ext-foreign-toplevel-list`) into the
   Touch Bar compositor.
 - A brightness slider for the bar itself. With `waystripd` holding the backlight

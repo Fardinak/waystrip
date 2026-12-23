@@ -113,8 +113,11 @@ pub struct State {
     pub renderer: PixmanRenderer,
     pub frame: pixman::Image<'static, 'static>,
     pub damage_tracker: OutputDamageTracker,
-    /// With `dmabuf_global`, a copy of `frame` as last presented.
+    /// With `dmabuf_global`, the frame last presented.
     shown: Vec<u32>,
+    /// Whether the last of those was composited, not the shell's buffer as is.
+    composited: bool,
+    mappings: gpu::Mappings,
     frame_timer: Option<RegistrationToken>,
     last_frame: Instant,
     present_all: bool,
@@ -211,6 +214,8 @@ impl State {
             dmabuf_global: None,
             gpu_broken: false,
             shown: Vec::new(),
+            composited: true,
+            mappings: gpu::Mappings::default(),
             seat_state,
             seat,
             damage_tracker: OutputDamageTracker::from_output(&output),
@@ -303,18 +308,10 @@ impl State {
         if self.panel.is_none() {
             return Ok(None);
         }
-        let mut damage = self.render()?;
-        if self.dmabuf_global.is_some() && !damage.is_empty() {
-            let (w, h) = self.output_size();
-            let size = (w as usize, h as usize);
-            let (pixels, stride) = crate::compositor::pixels(&self.frame);
-            if self.shown.len() == pixels.len() {
-                damage = gpu::changed(pixels, &mut self.shown, stride, size, &damage);
-            } else {
-                self.shown = pixels.to_vec();
-                damage = vec![Rect::new(0, 0, size.0, size.1)];
-            }
-        }
+        let mut damage = match self.dmabuf_global {
+            Some(_) => self.update_shown()?,
+            None => self.render()?,
+        };
         let damaged = damage.len();
         if std::mem::take(&mut self.present_all) || self.repaints > 0 {
             self.repaints = self.repaints.saturating_sub(1);
@@ -332,11 +329,49 @@ impl State {
                 }
             );
         }
-        let (pixels, stride) = crate::compositor::pixels(&self.frame);
+        let (pixels, stride) = match self.dmabuf_global {
+            Some(_) => (&self.shown[..], self.output_size().0 as usize),
+            None => crate::compositor::pixels(&self.frame),
+        };
         match &mut self.panel {
             Some(panel) if !damage.is_empty() => panel.present(pixels, stride, &damage),
             _ => Ok(None),
         }
+    }
+
+    /// Brings `shown` up to date and returns what changed: straight from the
+    /// shell's buffer if possible, otherwise from a composited frame.
+    fn update_shown(&mut self) -> anyhow::Result<Vec<Rect>> {
+        let (w, h) = self.output_size();
+        let size = (w as usize, h as usize);
+        let all = [Rect::new(0, 0, size.0, size.1)];
+        let stale = self.shown.len() != size.0 * size.1;
+        if stale {
+            self.shown = vec![0; size.0 * size.1];
+        }
+        let direct = self.only_buffer().and_then(|buffer| {
+            self.mappings.read(&buffer, size, |pixels, stride| {
+                gpu::changed(pixels, stride, &mut self.shown, size, &all)
+            })
+        });
+        let changed = match direct {
+            Some(changed) => {
+                if std::mem::take(&mut self.composited) {
+                    tracing::debug!("one window fills the bar: no compositing");
+                }
+                changed
+            }
+            None => {
+                if !std::mem::replace(&mut self.composited, true) {
+                    // It knows nothing of the frames that went past it.
+                    self.damage_tracker = OutputDamageTracker::from_output(&self.output);
+                }
+                let damage = self.render()?;
+                let (pixels, stride) = crate::compositor::pixels(&self.frame);
+                gpu::changed(pixels, stride, &mut self.shown, size, &damage)
+            }
+        };
+        Ok(if stale { all.to_vec() } else { changed })
     }
 
     fn tick(&mut self) {

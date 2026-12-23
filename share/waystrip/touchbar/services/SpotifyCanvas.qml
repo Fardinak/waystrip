@@ -31,9 +31,17 @@ Singleton {
         /\/com\/spotify\/track\/(\w{22})\b/.exec(String(player?.metadata["mpris:trackid"] ?? ""))?.[1] ?? ""
     // By width: { path, frames }. Empty until there is a clip for the track.
     property var clips: ({})
-    // 1280 covers the seek bar at its widest, without the status.
-    readonly property var barClip: mode === "bar" ? clips[1280] ?? null : null
-    readonly property var fullClip: mode === "full" ? clips[2008] ?? null : null
+    // Covers the seek bar at its widest, without the status.
+    readonly property int barSpan: 1280
+    readonly property var barClip: mode === "bar" ? clips[gpu ? 1080 : barSpan] ?? null : null
+    readonly property var fullClip: mode === "full" ? clips[gpu ? 1080 : 2008] ?? null : null
+
+    // Set by the window, once it knows what draws it: "gpu" or "software".
+    property string renderer: ""
+    readonly property bool gpu: renderer === "gpu"
+    // The GPU scales the clip, as wide as Spotify has it and just high enough
+    // for the seek bar. The software renderer needs an image for each width.
+    readonly property var sizes: gpu ? ["1080x52"] : [barSpan + "x60", "2008x60"]
     // The clip is behind everything: leave out other backgrounds.
     readonly property bool behind: fullClip !== null
 
@@ -54,7 +62,7 @@ Singleton {
         onTriggered: root.frame = (root.frame + 1) % root.frames
     }
 
-    readonly property string wanted: mode !== "off" && !saving && track ? track + " " + fps : ""
+    readonly property string wanted: mode !== "off" && !saving && track && renderer ? track + " " + fps + " " + renderer : ""
     onWantedChanged: find()
     Component.onCompleted: find()
 
@@ -74,7 +82,7 @@ Singleton {
         id: finder
         property string wanted
         command: ["python3", Quickshell.shellPath("scripts/canvas.py"), root.track, Quickshell.cachePath("canvas"),
-                  String(root.fps), "1280x60", "2008x60"]
+                  String(root.fps), ...root.sizes]
         stdout: StdioCollector {
             onStreamFinished: {
                 if (finder.wanted !== root.wanted || !text.trim())

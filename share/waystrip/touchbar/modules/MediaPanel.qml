@@ -38,6 +38,7 @@ Panel {
             anchors.fill: seek
             visible: panel.full && SpotifyCanvas.barClip !== null
             sheet: SpotifyCanvas.barClip
+            span: SpotifyCanvas.barSpan
         }
 
         // Fills the card from the artwork on, behind the text. Live streams have
@@ -60,7 +61,7 @@ Panel {
             // Without artwork the source's icon takes its place.
             readonly property bool iconOnly: cover.source == "" && badge.status === Image.Ready
             // A shader rounds the artwork; the software renderer has none.
-            readonly property bool gpu: GraphicsInfo.api === GraphicsInfo.OpenGL
+            readonly property bool gpu: SpotifyCanvas.gpu
 
             Rectangle {
                 anchors.fill: parent

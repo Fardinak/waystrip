@@ -39,10 +39,23 @@ pub fn copy_rotated(
     dst: &mut [u32],
     dst_stride: usize,
 ) {
-    for x in rect.x..rect.x + rect.w {
-        let row = &mut dst[x * dst_stride..x * dst_stride + logical_height];
-        for y in rect.y..rect.y + rect.h {
-            row[logical_height - 1 - y] = src[y * src_stride + x];
+    // A few columns at a time, turned in a buffer that fits the cache: reading
+    // one column after the other touches every row of the frame for each.
+    const COLUMNS: usize = 16;
+    let mut turned = vec![[0u32; COLUMNS]; rect.h];
+    let to = logical_height - rect.y - rect.h;
+    let end = rect.x + rect.w;
+    for x in (rect.x..end).step_by(COLUMNS) {
+        let w = COLUMNS.min(end - x);
+        // Bottom row first: it becomes the leftmost column.
+        for (row, y) in turned.iter_mut().zip((rect.y..rect.y + rect.h).rev()) {
+            row[..w].copy_from_slice(&src[y * src_stride + x..][..w]);
+        }
+        for i in 0..w {
+            let out = &mut dst[(x + i) * dst_stride + to..][..rect.h];
+            for (out, row) in out.iter_mut().zip(&turned) {
+                *out = row[i];
+            }
         }
     }
 }
@@ -68,6 +81,27 @@ mod tests {
         let mut dst = vec![0; 4 * 4];
         copy_rotated(&src, 4, 2, Rect::new(1, 1, 2, 1), &mut dst, 4);
         assert_eq!(dst, vec![0, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn matches_one_pixel_at_a_time() {
+        let (w, h, stride) = (50, 13, 53);
+        let src: Vec<u32> = (0..(stride * h) as u32).collect();
+        for rect in [
+            Rect::new(0, 0, w, h),
+            Rect::new(3, 2, 35, 7),
+            Rect::new(49, 12, 1, 1),
+        ] {
+            let mut dst = vec![0; w * 16];
+            copy_rotated(&src, stride, h, rect, &mut dst, 16);
+            let mut expected = vec![0; w * 16];
+            for x in rect.x..rect.x + rect.w {
+                for y in rect.y..rect.y + rect.h {
+                    expected[x * 16 + h - 1 - y] = src[y * stride + x];
+                }
+            }
+            assert_eq!(dst, expected);
+        }
     }
 
     #[test]

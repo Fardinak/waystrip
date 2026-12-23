@@ -18,13 +18,15 @@ use smithay::reexports::wayland_server::protocol::{
     wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface,
 };
 use smithay::reexports::wayland_server::Client;
-use smithay::utils::{Logical, Point, Serial};
+use smithay::utils::{Logical, Point, Rectangle, Serial, Transform};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{
-    add_pre_commit_hook, get_parent, get_role, is_sync_subsurface, with_states,
+    add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
     CompositorClientState, CompositorHandler, CompositorState,
 };
-use smithay::wayland::dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier};
+use smithay::wayland::dmabuf::{
+    get_dmabuf, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier,
+};
 use smithay::wayland::fractional_scale::{with_fractional_scale, FractionalScaleHandler};
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::shell::wlr_layer::{
@@ -87,6 +89,36 @@ impl State {
                 .space
                 .elements()
                 .any(|w| w.toplevel().is_some_and(|t| has_buffer(t.wl_surface())))
+    }
+
+    /// The buffer of the shell's window, if that is all there is to show and it
+    /// covers the bar as it is: then there is nothing to composite.
+    pub fn only_buffer(&self) -> Option<Dmabuf> {
+        let map = layer_map_for_output(&self.output);
+        let mut layers = map.layers();
+        let (layer, None, None) = (layers.next()?, layers.next(), self.space.elements().next())
+        else {
+            return None;
+        };
+        let size = self.output.current_mode()?.size.to_logical(1);
+        let surface = layer.wl_surface();
+        if map.layer_geometry(layer)? != Rectangle::from_size(size)
+            || !get_children(surface).is_empty()
+            || PopupManager::popups_for_surface(surface).next().is_some()
+        {
+            return None;
+        }
+        with_renderer_surface_state(surface, |state| {
+            let view = state.view()?;
+            let plain = view.src == Rectangle::from_size(size.to_f64())
+                && view.dst == size
+                && view.offset == Point::default()
+                && state.buffer_scale() == 1
+                && state.buffer_transform() == Transform::Normal;
+            let buffer = state.buffer().filter(|_| plain)?;
+            get_dmabuf(buffer).ok().cloned()
+        })
+        .flatten()
     }
 
     /// Renders into the landscape frame and returns the damaged rectangles.

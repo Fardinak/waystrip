@@ -197,7 +197,8 @@ From waystrip, on connect and on every change:
   windows are shown fullscreen. Buffers are `wl_shm`, so GPU toolkits
   render in software. With `gpu = true` in `config.toml` (experimental) linear
   dmabufs are accepted too: `waystrip` reads them on the CPU and compares each
-  frame with the last, so that only what changed goes over USB.
+  frame with the last, so that only what changed goes over USB. A window that
+  fills the bar on its own is read as it is, without compositing.
 - Hangs are detected through `xdg_wm_base` pings. Qt and GTK bind it by
   themselves; a client that doesn't can freeze the bar without being noticed
   (`waystrip` logs a warning).
