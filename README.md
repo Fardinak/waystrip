@@ -349,6 +349,8 @@ Its parts can be reused in your own bar. Import a folder with
 | `components/EmojiGrid.qml` | The row of emoji, in sections; `picked(emoji, found)` on a tap, `found` if it was found for the word being typed. `use(emoji)` counts a use, `rank(list)` puts the most used first |
 | `components/SeekBar.qml` | Where an MPRIS `player` is in its track, as a fill behind other content; slide on it to seek |
 | `components/Glass.qml` | Frosted glass over the clip, for a key's background (GPU only). Its shaders are in `shaders/`; run `scripts/build-shaders.sh` after changing them |
+| `components/Glow.qml` | Light under the finger on a key (GPU only) |
+| `components/PlayPauseIcon.qml` | The play or pause icon; on the GPU, one turns into the other |
 | `components/RoundedImage.qml` | An image with rounded corners (GPU only) |
 | `components/CanvasClip.qml` | The current frame of a Spotify clip: `sheet` is `SpotifyCanvas.barClip` or `fullClip` |
 | `services/SpotifyCanvas.qml` | A singleton with the Spotify clip of `player`'s track: `mode`, `fps`, and `behind` while it is behind the whole bar |

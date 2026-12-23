@@ -26,7 +26,10 @@ Item {
         radius: 10
         property real lit: key.down ? 1 : 0
         Behavior on lit { NumberAnimation { duration: key.down ? 0 : 160 } }
-        readonly property color tint: SpotifyCanvas.mix(SpotifyCanvas.face, "#6e6e73", lit)
+        // On the GPU the finger's own light (Glow) does part of it, and what is on
+        // the key gives way a little.
+        readonly property color tint: SpotifyCanvas.mix(SpotifyCanvas.face, "#6e6e73", SpotifyCanvas.gpu ? lit / 2 : lit)
+        readonly property real press: SpotifyCanvas.gpu ? 1 - 0.1 * lit : 1
         color: SpotifyCanvas.frost ? "transparent" : tint
 
         // Square inner corners in a group.
@@ -36,6 +39,7 @@ Item {
         bottomRightRadius: topRightRadius
 
         Glass { shape: face; tint: face.tint }
+        Glow { shape: face; down: key.down; at: touch.at }
     }
 
     Image {
@@ -45,6 +49,7 @@ Item {
         sourceSize: Qt.size(width, height)
         source: key.icon ? Qt.resolvedUrl("../icons/" + key.icon + ".svg") : ""
         smooth: true
+        scale: face.press
     }
 
     Text {
@@ -58,6 +63,8 @@ Item {
 
     TapHandler {
         id: touch
+        property point at
+        onPointChanged: if (pressed) at = point.position
         gesturePolicy: TapHandler.WithinBounds
         onPressedChanged: {
             if (pressed)

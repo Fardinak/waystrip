@@ -78,6 +78,7 @@ Rectangle {
             id: knob
             anchors.verticalCenter: parent.verticalCenter
             width: slider.active || slider.touched ? 30 : 26
+            Behavior on width { enabled: SpotifyCanvas.gpu; NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
             height: width; radius: width / 2
             x: slider.value * (track.width - 26) + 13 - width / 2
             color: slider.muted ? "#aeaeb2" : "white"

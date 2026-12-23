@@ -1188,9 +1188,11 @@ fn gpu_keys_are_frosted_glass() {
     }
     let left = CHEVRON_X - 36;
     assert_eq!(range(&frame, left - 20, left - 2), (0, 160), "beside them");
-    // A pressed key is lit, and hides the clip.
-    let inside = range(&pressed, BRIGHTNESS_X - 50, BRIGHTNESS_X + 50);
-    assert_eq!(inside, (0x73, 0x73), "pressed");
+    // A pressed key is lit, most where the finger is.
+    let at = |x: i32| range(&pressed, x, x + 1).0;
+    let (middle, side) = (at(BRIGHTNESS_X), at(BRIGHTNESS_X + 48));
+    assert!(middle > side + 30, "no glow: {middle}, {side} at the side");
+    assert!(side > at(BRIGHTNESS_X + 107) + 20, "only the glow: {side}");
 }
 
 /// Centres of the default shell's idle keys that are `width` wide.

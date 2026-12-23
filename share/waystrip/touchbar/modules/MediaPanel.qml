@@ -230,7 +230,7 @@ Panel {
             onTapped: panel.player.previous()
         }
         MediaKey {
-            icon: panel.player?.isPlaying ? "pause" : "play"
+            content: PlayPauseIcon { playing: panel.player?.isPlaying ?? false; size: 32 }
             last: !panel.full
             enabled: panel.player?.canTogglePlaying ?? false
             onTapped: panel.player.togglePlaying()
