@@ -140,6 +140,17 @@ one on macOS:
   with other browsers, it is the browser's icon. Artwork given as a web address,
   as Spotify does, is downloaded.
 
+  For a YouTube video in a browser tab the artwork is its thumbnail, in 16:9, or
+  the channel's image for shorts and videos without a thumbnail. (YouTube Music
+  is left alone, as it has album covers.) `python3` gets it from YouTube, which is
+  sent the video's ID but no account or cookies. The browser has to tell the
+  tab's address over MPRIS, as Firefox and Zen do. YouTube doesn't document where
+  the channel's image comes from and may change it; until an image is found, and
+  without one, the player's own artwork shows. The last 500 are kept, in
+  Quickshell's cache folder.
+
+  ![A YouTube video, and a short](docs/images/media-youtube.png)
+
 ### Spotify clips
 
 Off by default. Spotify has a short looping clip, its Canvas, for many tracks.
@@ -345,7 +356,8 @@ Its parts can be reused in your own bar. Import a folder with
 | `services/SpotifyCanvas.qml` | A singleton with the Spotify clip of `player`'s track: `mode`, `fps`, and `behind` while it is behind the whole bar |
 | `services/NowPlaying.qml` | The MPRIS `player` to show: the one playing, or that has paused within 10 minutes; `current` until 8 seconds after |
 | `services/Writing.qml` | The desktop's focused text field: `active`, the `items` suggested for it, `choose(word)` and `insert(text)`; the word being typed (`query`), the `emoji` it names and those `found` by its start, and `replace(emoji)` |
-| `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` |
+| `services/SourceIcon.qml` | Where a `player` plays from: `icon` and, for a browser tab, `siteName` and `url` |
+| `services/YouTubeArt.qml` | The thumbnail or channel's `image` for the YouTube video at `url`, empty until it is found; `wide` if it is to be shown in 16:9 |
 | `services/VolumeLevel.qml` | The default PipeWire output's volume: `value`, `set(value)`, `muted`, `toggleMute()`, `icon` |
 | `services/BacklightLevel.qml` | A backlight or LED from `/sys/class/backlight` or `/sys/class/leds`, with the same `value`, `set(value)` and `icon`. Pick it with `device`, or a `match` pattern such as `"*kbd_backlight*"` |
 | `modules/` | The bar's rows: `Status`, `KeysRow`, `StripRow` with its panels (`MediaPanel`, `WritingPanel`) and `ControlStrip`, and `FnRow` |
@@ -529,6 +541,7 @@ cargo test
 cargo test -p waystrip --test harness -- --ignored --test-threads=1
 # The bar's Python helpers:
 python3 scripts/test-site-icon.py
+python3 scripts/test-youtube-art.py
 python3 scripts/test-canvas.py
 python3 scripts/test-text-input.py
 ```

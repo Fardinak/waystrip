@@ -857,6 +857,20 @@ fn media_panel_controls_the_player() {
     h.quiet(Duration::from_millis(300));
 }
 
+/// A copy of the default shell to change, in a folder of its own.
+fn copy_bar(name: &str) -> PathBuf {
+    let bar = std::env::temp_dir().join(format!("waystrip-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&bar);
+    let copied = Command::new("cp")
+        .arg("-r")
+        .arg(repo().join("share/waystrip/touchbar"))
+        .arg(&bar)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    bar
+}
+
 /// Images for a pretend clip: `frames` in `colors`, below each other.
 fn write_clip(path: &Path, width: usize, colors: &[u32]) {
     let file = std::fs::File::create(path).unwrap();
@@ -882,15 +896,7 @@ fn spotify_clip_plays_behind_the_bar() {
         return;
     }
     const COLORS: [u32; 2] = [0x993311, 0x113399];
-    let bar = std::env::temp_dir().join(format!("waystrip-canvas-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&bar);
-    let copied = Command::new("cp")
-        .arg("-r")
-        .arg(repo().join("share/waystrip/touchbar"))
-        .arg(&bar)
-        .status()
-        .unwrap();
-    assert!(copied.success());
+    let bar = copy_bar("canvas");
     write_clip(&bar.join("1280.png"), 1280, &COLORS);
     write_clip(&bar.join("2008.png"), 2008, &COLORS);
     // Finds the clip at once, and logs what it was asked for.
@@ -980,6 +986,111 @@ fn spotify_clip_plays_behind_the_bar() {
     let _ = std::fs::remove_dir_all(&bar);
 }
 
+/// A YouTube video's thumbnail is the artwork, in 16:9, or else the channel's
+/// image; over the player's own, and never that of another video.
+#[test]
+#[ignore = "runs /usr/bin/quickshell"]
+fn youtube_video_has_its_own_artwork() {
+    if !can_play_media() {
+        return;
+    }
+    const PLAYERS: u32 = 0x113399;
+    const FIRST: u32 = 0x993311;
+    const SLOW: u32 = 0x119933;
+    const CHANNEL: u32 = 0x991199;
+    let bar = copy_bar("youtube");
+    write_clip(&bar.join("players.png"), HEIGHT, &[PLAYERS]);
+    write_clip(&bar.join("first-video.jpg"), HEIGHT, &[FIRST]);
+    write_clip(&bar.join("-slow_video.jpg"), HEIGHT, &[SLOW]);
+    write_clip(&bar.join("first-video-channel.jpg"), HEIGHT, &[CHANNEL]);
+    write_clip(&bar.join("no-thumbnai-channel.jpg"), HEIGHT, &[CHANNEL]);
+    // Logs what it was asked for. The slow one can't be stopped, and there is
+    // nothing for any other.
+    std::fs::write(
+        bar.join("scripts/youtube-art.py"),
+        format!(
+            "import os, signal, sys, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nvideo = sys.argv[1]\n\
+             open('{0}/asked.log', 'a').write(' '.join([video, *sys.argv[3:]]) + '\\n')\nif video == '-slow_video': time.sleep(2)\n\
+             for end in ('.jpg', '-channel.jpg')[len(sys.argv) > 3:]:\n    \
+             path = f'{0}/{{video}}{{end}}'\n    if os.path.exists(path): sys.exit(print(path))\nsys.exit(1)\n",
+            bar.display()
+        ),
+    )
+    .unwrap();
+    // No icon on the artwork, whatever the browsers here have.
+    std::fs::write(bar.join("scripts/site-icon.py"), "").unwrap();
+    std::fs::create_dir_all(bar.join("data-home/applications")).unwrap();
+    std::fs::write(
+        bar.join("data-home/applications/waystrip-test-browser.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Test\nExec=true\nCategories=Network;WebBrowser;\n",
+    )
+    .unwrap();
+    let config = format!(
+        "command = [\"quickshell\", \"-p\", \"{0}/shell.qml\"]\n[env]\n\
+         XDG_DATA_HOME = \"{0}/data-home\"\nXDG_CACHE_HOME = \"{0}/cache\"\n",
+        bar.display()
+    );
+    let art = format!("art=file://{}/players.png", bar.display());
+    let media = [
+        "entry=waystrip-test-browser",
+        "url=https://www.youtube.com/watch?list=a&v=first-video&index=4",
+        "next=https://m.youtube.com/watch?v=-slow_video https://www.youtube.com/live/none-at-all?t=1 \
+         https://music.youtube.com/watch?v=music-video https://www.youtube.com/shorts/first-video \
+         https://www.youtube.com/watch?v=no-thumbnai",
+        &art,
+    ];
+    let h = show_shell(Harness::start_with(Some(&config), Some(&media)));
+
+    // How wide a color is, below the title and above the corners.
+    let width = |color: u32| {
+        let row = &h.frame()[WIDTH * 40..WIDTH * 41];
+        row.iter().filter(|&&p| p & 0xffffff == color).count()
+    };
+    let (square, wide) = (HEIGHT, 107);
+    let asked = || std::fs::read_to_string(bar.join("asked.log")).unwrap_or_default();
+    let tap = |x| {
+        h.touch_down(0, x, 30);
+        std::thread::sleep(Duration::from_millis(50));
+        h.touch_up(0);
+    };
+    let next = || tap(MEDIA_NEXT_X);
+    wait_until("the thumbnail", || width(FIRST) == wide);
+    h.screenshot("touchbar-youtube.png");
+
+    // The player's own artwork until the next one is found.
+    next();
+    wait_until("the player's artwork", || width(PLAYERS) == wide);
+    assert_eq!(width(FIRST), 0);
+    wait_until("the slow lookup", || asked().ends_with("-slow_video\n"));
+
+    // One that is found too late doesn't show, nor does one that fails.
+    next();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(4) {
+        assert_eq!(width(PLAYERS), wide);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(asked(), "first-video\n-slow_video\nnone-at-all\n");
+
+    // YouTube Music keeps its album covers.
+    next();
+    wait_until("the album cover", || width(PLAYERS) == square);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(width(PLAYERS), square);
+    // The channel, square, for a short and for a video without a thumbnail.
+    next();
+    wait_until("the short's channel", || width(CHANNEL) == square);
+    next();
+    wait_until("the last lookup", || asked().ends_with("no-thumbnai\n"));
+    wait_until("the video's channel", || width(CHANNEL) == square);
+    assert_eq!(
+        asked(),
+        "first-video\n-slow_video\nnone-at-all\nfirst-video short\nno-thumbnai\n"
+    );
+    drop(h);
+    let _ = std::fs::remove_dir_all(&bar);
+}
+
 /// Centres of the default shell's idle keys that are `width` wide.
 fn keys_of_width(frame: &[u32], width: usize) -> Vec<i32> {
     // Below the labels and the emoji, above the rounded corners.
@@ -1008,15 +1119,7 @@ fn writing_panel_offers_words_and_emoji() {
         return;
     }
     // The default shell with both turned on, and a text field of our own.
-    let bar = std::env::temp_dir().join(format!("waystrip-writing-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&bar);
-    let copied = Command::new("cp")
-        .arg("-r")
-        .arg(repo().join("share/waystrip/touchbar"))
-        .arg(&bar)
-        .status()
-        .unwrap();
-    assert!(copied.success());
+    let bar = copy_bar("writing");
     std::fs::copy(
         repo().join("crates/waystrip/tests/fake-text-input.py"),
         bar.join("scripts/text-input.py"),
