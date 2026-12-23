@@ -67,6 +67,8 @@ checked by using the bar.
 
 ## To verify on hardware
 
+- [ ] `gpu = true`: looks right, and suspend works. (2026-12-23: a clip keeps its
+      full 30 fps on the panel.)
 - [ ] Reboot: firmware keys until login, bar after login, firmware keys at the
       login screen and after shutdown starts.
 
@@ -75,7 +77,7 @@ checked by using the bar.
 - A tidier look for QML load errors: a broken `touchbar.qml` shows
   Quickshell's error message on the panel. It works, but it is not pretty.
 - Idle dimming from QML (`Strip.backlight("dim")` after a timeout).
-- dmabuf/GPU clients, so Qt can use a hardware scene graph backend.
+- Making `gpu = true` (linear dmabufs from the shell) more than an experiment.
 - Forwarding the desktop's toplevels (`ext-foreign-toplevel-list`) into the
   Touch Bar compositor.
 - A brightness slider for the bar itself. With `waystripd` holding the backlight

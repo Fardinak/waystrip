@@ -2,10 +2,11 @@
 
 use std::time::Duration;
 
+use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
 use smithay::backend::renderer::pixman::PixmanRenderer;
 use smithay::backend::renderer::utils::{on_commit_buffer_handler, with_renderer_surface_state};
-use smithay::backend::renderer::Bind;
+use smithay::backend::renderer::{Bind, ImportDma};
 use smithay::desktop::{
     layer_map_for_output, space::render_output, LayerSurface, PopupKind, PopupManager, Window,
     WindowSurfaceType,
@@ -23,6 +24,7 @@ use smithay::wayland::compositor::{
     add_pre_commit_hook, get_parent, get_role, is_sync_subsurface, with_states,
     CompositorClientState, CompositorHandler, CompositorState,
 };
+use smithay::wayland::dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier};
 use smithay::wayland::fractional_scale::{with_fractional_scale, FractionalScaleHandler};
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::shell::wlr_layer::{
@@ -35,8 +37,8 @@ use smithay::wayland::shell::xdg::{
 };
 use smithay::wayland::shm::{ShmHandler, ShmState};
 use smithay::{
-    delegate_compositor, delegate_fractional_scale, delegate_layer_shell, delegate_output,
-    delegate_seat, delegate_shm, delegate_viewporter, delegate_xdg_shell,
+    delegate_compositor, delegate_dmabuf, delegate_fractional_scale, delegate_layer_shell,
+    delegate_output, delegate_seat, delegate_shm, delegate_viewporter, delegate_xdg_shell,
 };
 
 use crate::rotate::Rect;
@@ -285,6 +287,24 @@ impl ShmHandler for State {
     }
 }
 
+impl DmabufHandler for State {
+    fn dmabuf_state(&mut self) -> &mut DmabufState {
+        &mut self.dmabuf_state
+    }
+
+    fn dmabuf_imported(&mut self, _: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
+        match self.renderer.import_dmabuf(&dmabuf, None) {
+            Ok(_) => {
+                let _ = notifier.successful::<State>();
+            }
+            Err(error) => {
+                self.gpu_failed(&error);
+                notifier.failed();
+            }
+        }
+    }
+}
+
 impl SeatHandler for State {
     type KeyboardFocus = WlSurface;
     type PointerFocus = WlSurface;
@@ -464,6 +484,7 @@ pub fn new_output() -> Output {
 
 delegate_compositor!(State);
 delegate_shm!(State);
+delegate_dmabuf!(State);
 delegate_seat!(State);
 delegate_output!(State);
 delegate_xdg_shell!(State);

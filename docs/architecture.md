@@ -194,8 +194,10 @@ From waystrip, on connect and on every change:
 ## What a shell needs
 
 - Any Wayland client works: layer-shell surfaces are placed as asked, ordinary
-  windows are shown fullscreen. Buffers are `wl_shm` only, so GPU toolkits
-  render in software.
+  windows are shown fullscreen. Buffers are `wl_shm`, so GPU toolkits
+  render in software. With `gpu = true` in `config.toml` (experimental) linear
+  dmabufs are accepted too: `waystrip` reads them on the CPU and compares each
+  frame with the last, so that only what changed goes over USB.
 - Hangs are detected through `xdg_wm_base` pings. Qt and GTK bind it by
   themselves; a client that doesn't can freeze the bar without being noticed
   (`waystrip` logs a warning).

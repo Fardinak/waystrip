@@ -4,6 +4,8 @@
 //!
 //! Tests that need `/usr/bin/quickshell` are `#[ignore]`d; run them with
 //! `cargo test -p waystrip --test harness -- --ignored --test-threads=1`.
+//! `WAYSTRIP_TEST_GPU=1` runs them all with `gpu = true`; `WAYSTRIP_TEST_LOG`
+//! sets waystrip's log filter.
 //! Screenshots go to `$WAYSTRIP_TEST_OUT` (default: the target directory).
 
 use std::io::{BufRead, BufReader, Write};
@@ -86,6 +88,11 @@ impl Harness {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         std::fs::create_dir_all(dir.join("config/waystrip")).unwrap();
+        let gpu = std::env::var_os("WAYSTRIP_TEST_GPU").is_some_and(|v| v == "1");
+        let config = match gpu {
+            true => Some(format!("gpu = true\n{}", config.unwrap_or_default())),
+            false => config.map(str::to_owned),
+        };
         if let Some(config) = config {
             std::fs::write(dir.join("config/waystrip/config.toml"), config).unwrap();
         }
@@ -113,7 +120,10 @@ impl Harness {
             .env("WAYSTRIP_DATA_DIR", repo().join("share/waystrip"))
             .env(waystrip_proto::SOCKET_ENV, &session)
             .env("WAYSTRIP_FAKE_DEVICES", "1")
-            .env("RUST_LOG", "info")
+            .env(
+                "RUST_LOG",
+                std::env::var("WAYSTRIP_TEST_LOG").unwrap_or_else(|_| "info".into()),
+            )
             .stdout(log.try_clone().unwrap())
             .stderr(log)
             .spawn()
@@ -489,6 +499,41 @@ fn cpu_percent(pids: &[i32], duration: Duration) -> Vec<f64> {
         .zip(before)
         .map(|(&p, b)| (cpu_ticks(p) - b) as f64 / hz / duration.as_secs_f64() * 100.0)
         .collect()
+}
+
+/// Time the GPU spent on each pid's work so far, by the i915 and xe drivers'
+/// fdinfo. A client's fds are listed once each, so take the largest per client.
+fn gpu_time(pid: i32) -> Duration {
+    let mut clients = std::collections::HashMap::new();
+    let files = std::fs::read_dir(format!("/proc/{pid}/fdinfo"));
+    for file in files.into_iter().flatten().flatten() {
+        let text = std::fs::read_to_string(file.path()).unwrap_or_default();
+        let field = |name| {
+            text.lines()
+                .find_map(|l| l.strip_prefix(name)?.split_whitespace().next())
+                .and_then(|v| v.parse::<u64>().ok())
+        };
+        if let (Some(id), Some(ns)) = (field("drm-client-id:"), field("drm-engine-render:")) {
+            let known = clients.entry(id).or_insert(0);
+            *known = ns.max(*known);
+        }
+    }
+    Duration::from_nanos(clients.values().sum())
+}
+
+/// Proportional memory use in MiB.
+fn pss_mib(pid: i32) -> f64 {
+    std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup"))
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| {
+            l.strip_prefix("Pss:")?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
+        .map_or(0.0, |kib: f64| kib / 1024.0)
 }
 
 // ---- tests that need no shell -------------------------------------------
@@ -1326,6 +1371,39 @@ fn failure_followed_by_revoke_is_not_a_release() {
 }
 
 #[test]
+#[ignore = "runs /usr/bin/quickshell; needs a GPU"]
+fn gpu_shell_draws_effects() {
+    let qml = repo().join("crates/waystrip/tests/effects.qml");
+    let config = format!(
+        "command = [\"quickshell\", \"-p\", \"{}\"]\n",
+        qml.display()
+    );
+    // WAYSTRIP_TEST_GPU adds the setting itself.
+    let set = std::env::var_os("WAYSTRIP_TEST_GPU").is_some_and(|v| v == "1");
+    let config = if set {
+        config
+    } else {
+        format!("gpu = true\n{config}")
+    };
+    let mut h = Harness::start(Some(&config));
+    h.accept();
+    h.expect(ClientMsg::Acquire, Duration::from_secs(20));
+    h.grant();
+    h.wait_for_content(Duration::from_secs(10));
+    let (_, frame) = h.screenshot("touchbar-effects.png");
+    let at = |x: usize, y: usize| frame[y * WIDTH + x] & 0xffffff;
+    assert_eq!(at(130, 30), 0xe05a9c, "the middle of the circle");
+    assert_eq!(at(102, 2), 0, "its masked corner");
+    let shell = h.wait_for_shell(None, Duration::from_secs(1));
+    assert!(
+        gpu_time(shell) > Duration::ZERO,
+        "not drawn on the GPU\n{}",
+        h.log()
+    );
+    assert!(!h.log().contains("unusable GPU buffer"), "{}", h.log());
+}
+
+#[test]
 #[ignore = "runs /usr/bin/quickshell; prints CPU use"]
 fn cpu_idle_and_animating() {
     let Some(h) = quickshell_harness() else {
@@ -1337,6 +1415,11 @@ fn cpu_idle_and_animating() {
     eprintln!(
         "idle, display active: waystrip {:.2}%  quickshell {:.2}%",
         idle[0], idle[1]
+    );
+    eprintln!(
+        "  memory: waystrip {:.1} MiB  quickshell {:.1} MiB",
+        pss_mib(h.pid()),
+        pss_mib(shell)
     );
     drop(h);
 
@@ -1352,10 +1435,17 @@ fn cpu_idle_and_animating() {
     h.wait_for_content(Duration::from_secs(10));
     let shell = h.wait_for_shell(None, Duration::from_secs(1));
     std::thread::sleep(Duration::from_secs(2));
+    let gpu = gpu_time(shell);
     let busy = cpu_percent(&[h.pid(), shell], Duration::from_secs(10));
     eprintln!(
         "60 fps animation: waystrip {:.2}%  quickshell {:.2}%",
         busy[0], busy[1]
+    );
+    eprintln!(
+        "  GPU busy {:.2}%, memory: waystrip {:.1} MiB  quickshell {:.1} MiB",
+        (gpu_time(shell) - gpu).as_secs_f64() * 10.0,
+        pss_mib(h.pid()),
+        pss_mib(shell)
     );
     h.screenshot("touchbar-anim.png");
     h.revoke();
@@ -1368,4 +1458,14 @@ fn cpu_idle_and_animating() {
     let log = h.log();
     let fps: Vec<&str> = log.lines().filter(|l| l.contains("fps")).collect();
     eprintln!("{}", fps.join("\n"));
+    // Logged with WAYSTRIP_TEST_LOG=waystrip=debug, which costs CPU time.
+    let sent: Vec<usize> = log
+        .lines()
+        .filter(|l| l.contains("damaged rect(s), "))
+        .filter_map(|l| l.split("rect(s), ").nth(1)?.split(' ').next()?.parse().ok())
+        .collect();
+    if !sent.is_empty() {
+        let mean = sent.iter().sum::<usize>() / sent.len();
+        eprintln!("{mean} px sent per frame, over {} frames", sent.len());
+    }
 }

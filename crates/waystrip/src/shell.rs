@@ -46,6 +46,8 @@ impl Backoff {
 pub struct Environment {
     pub wayland_display: String,
     pub control_socket: String,
+    /// Draw on the GPU instead of with Qt's software renderer.
+    pub gpu: bool,
     pub overrides: BTreeMap<String, String>,
 }
 
@@ -80,9 +82,15 @@ pub fn spawn(choice: &ShellChoice, environment: &Environment) -> Result<Running>
         )
         .env("WAYSTRIP_SOCKET", &environment.control_socket)
         .env("QT_QPA_PLATFORM", "wayland")
-        .env("QT_QUICK_BACKEND", "software")
-        .envs(&environment.overrides)
+        .env(
+            "QT_QUICK_BACKEND",
+            if environment.gpu { "rhi" } else { "software" },
+        )
         .process_group(0);
+    if environment.gpu {
+        command.env("QSG_RHI_BACKEND", "opengl");
+    }
+    command.envs(&environment.overrides);
     let parent = std::process::id() as i32;
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {

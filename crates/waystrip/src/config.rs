@@ -15,6 +15,9 @@ pub struct Config {
     /// Extra environment for the shell; overrides our defaults.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Let the shell draw on the GPU; see `gpu`.
+    #[serde(default)]
+    pub gpu: bool,
     #[serde(default)]
     pub backlight: Backlight,
 }
@@ -167,6 +170,8 @@ mod tests {
         );
         assert!(parse("comand = []").is_err());
         assert_eq!(parse("").unwrap(), Config::default());
+        assert!(!parse("").unwrap().gpu);
+        assert!(parse("gpu = true").unwrap().gpu);
     }
 
     #[test]

@@ -411,7 +411,7 @@ QS_ICON_THEME = "Papirus-Dark"
 If the file has an error or an unknown key, no shell is started (the firmware
 keys stay) until it is fixed. The shell also gets `WAYLAND_DISPLAY` (the Touch
 Bar compositor), `WAYSTRIP_SOCKET`, `QT_QPA_PLATFORM=wayland` and
-`QT_QUICK_BACKEND=software`.
+`QT_QUICK_BACKEND=software` (`rhi` with `gpu = true`).
 
 Programs started from the bar inherit that `WAYLAND_DISPLAY` and would open on
 the Touch Bar. Start them through your desktop (for example Hyprland's
@@ -447,12 +447,12 @@ Restart `waystrip.service` after changing it.
 
 ### Software rendering
 
-The compositor accepts only shared-memory (`wl_shm`) buffers, so the shell is
-started with `QT_QUICK_BACKEND=software`. Qt Quick works normally with it, but
-`ShaderEffect` and effects built on it (`MultiEffect`,
-`Qt5Compat.GraphicalEffects`) don't render. To use them, override the backend
-in `config.toml` and keep rendering on the CPU, since there are no GPU buffers
-to hand over (tested without the panel only):
+Unless you turn on [GPU rendering](#gpu-rendering-experimental), the compositor
+accepts only shared-memory (`wl_shm`) buffers, so the shell is started with
+`QT_QUICK_BACKEND=software`. Qt Quick works normally with it, but `ShaderEffect`
+and effects built on it (`MultiEffect`, `Qt5Compat.GraphicalEffects`) don't
+render. To use them without a GPU, override the backend in `config.toml` (tested
+without the panel only):
 
 ```toml
 [env]
@@ -460,10 +460,36 @@ QT_QUICK_BACKEND = "rhi"
 LIBGL_ALWAYS_SOFTWARE = "1"   # Mesa llvmpipe, presented through wl_shm
 ```
 
+### GPU rendering (experimental)
+
+```toml
+gpu = true   # at the top of config.toml, before any [section]
+```
+
+The shell then draws with OpenGL, so shaders and effects work. It is not for
+saving power: the Touch Bar is a USB display, so every frame is still read back,
+rotated and sent by the CPU. On a MacBookPro16,2, with a [Spotify clip](#spotify-clips)
+playing, the shell and `waystrip` together took this much of one CPU core:
+
+| | Software | GPU |
+|---|---|---|
+| `"bar"`, 15 fps | 3.2% | 4.9% |
+| `"full"`, 15 fps | 5.9% | 5.7% |
+| `"bar"`, 30 fps | 6.0% | 8.6% |
+| `"full"`, 30 fps | 11.1% | 10.3% |
+
+The GPU was also busy for up to 2.4% of the time, and the shell took about 30 MB
+more memory, not counting the GPU's own.
+
+Restart `waystrip.service` after changing it. With two GPUs, Intel's is used.
+Without a usable one, the shell draws in software. Put items at whole pixels:
+between two, their edges are blended, where the software renderer would snap.
+
 ### Other toolkits
 
 The shell is an ordinary Wayland client. Any program that shows a layer-shell or
-xdg-shell surface with `wl_shm` buffers (GTK with gtk4-layer-shell, AGS, a
+xdg-shell surface with `wl_shm` buffers, or linear dmabufs with
+`gpu = true` (GTK with gtk4-layer-shell, AGS, a
 custom client) can replace Quickshell through `command`. It can send keys and
 set the backlight through the socket in `$WAYSTRIP_SOCKET`. To replace
 `waystrip` itself, see "Writing your own client" in

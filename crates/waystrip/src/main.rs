@@ -13,6 +13,7 @@
 mod compositor;
 mod config;
 mod control;
+mod gpu;
 mod keys;
 mod machine;
 mod panel;

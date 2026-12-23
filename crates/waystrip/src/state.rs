@@ -25,6 +25,7 @@ use smithay::reexports::wayland_server::backend::{ClientData, ClientId, Disconne
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::{Clock, Monotonic, SERIAL_COUNTER};
 use smithay::wayland::compositor::{CompositorClientState, CompositorState};
+use smithay::wayland::dmabuf::{DmabufGlobal, DmabufState};
 use smithay::wayland::shell::wlr_layer::WlrLayerShellState;
 use smithay::wayland::shell::xdg::{ShellClient, XdgShellState};
 use smithay::wayland::shm::ShmState;
@@ -33,6 +34,7 @@ use waystrip_proto::{BacklightLevel, ClientMsg, ServerMsg};
 use crate::compositor::{FRAME, IDLE_FRAME};
 use crate::config::{self, Dirs, ShellChoice};
 use crate::control::{self, Effect, Held, LineBuffer};
+use crate::gpu;
 use crate::panel::{Flush, Panel, SLOW_FLUSH};
 use crate::rotate::Rect;
 use crate::session::{self, Incoming, Retry};
@@ -95,6 +97,11 @@ pub struct State {
     pub xdg_shell_state: XdgShellState,
     pub layer_shell_state: WlrLayerShellState,
     pub shm_state: ShmState,
+    pub dmabuf_state: DmabufState,
+    /// Set while the shell may draw on the GPU.
+    dmabuf_global: Option<DmabufGlobal>,
+    /// A GPU buffer was unusable: software rendering until we restart.
+    gpu_broken: bool,
     pub seat_state: SeatState<State>,
     pub seat: Seat<State>,
     pub output: Output,
@@ -106,6 +113,8 @@ pub struct State {
     pub renderer: PixmanRenderer,
     pub frame: pixman::Image<'static, 'static>,
     pub damage_tracker: OutputDamageTracker,
+    /// With `dmabuf_global`, a copy of `frame` as last presented.
+    shown: Vec<u32>,
     frame_timer: Option<RegistrationToken>,
     last_frame: Instant,
     present_all: bool,
@@ -198,6 +207,10 @@ impl State {
             xdg_shell_state: XdgShellState::new::<State>(dh),
             layer_shell_state: WlrLayerShellState::new::<State>(dh),
             shm_state: ShmState::new::<State>(dh, vec![]),
+            dmabuf_state: DmabufState::new(),
+            dmabuf_global: None,
+            gpu_broken: false,
+            shown: Vec::new(),
             seat_state,
             seat,
             damage_tracker: OutputDamageTracker::from_output(&output),
@@ -291,6 +304,17 @@ impl State {
             return Ok(None);
         }
         let mut damage = self.render()?;
+        if self.dmabuf_global.is_some() && !damage.is_empty() {
+            let (w, h) = self.output_size();
+            let size = (w as usize, h as usize);
+            let (pixels, stride) = crate::compositor::pixels(&self.frame);
+            if self.shown.len() == pixels.len() {
+                damage = gpu::changed(pixels, &mut self.shown, stride, size, &damage);
+            } else {
+                self.shown = pixels.to_vec();
+                damage = vec![Rect::new(0, 0, size.0, size.1)];
+            }
+        }
         let damaged = damage.len();
         if std::mem::take(&mut self.present_all) || self.repaints > 0 {
             self.repaints = self.repaints.saturating_sub(1);
@@ -299,7 +323,8 @@ impl State {
         }
         if !damage.is_empty() {
             tracing::debug!(
-                "frame: {requests} request(s) since the last, {damaged} damaged rect(s){}",
+                "frame: {requests} request(s) since the last, {damaged} damaged rect(s), {} px{}",
+                damage.iter().map(|r| r.w * r.h).sum::<usize>(),
                 if damage.len() == damaged {
                     ""
                 } else {
@@ -415,6 +440,7 @@ impl State {
             Ok(frame) => self.frame = frame,
             Err(error) => tracing::error!("{error}"),
         }
+        self.shown = Vec::new();
         self.damage_tracker = OutputDamageTracker::from_output(&self.output);
         if let Some((touch, _)) = &mut self.touch {
             touch.parser.set_size((size.0 as f64, size.1 as f64));
@@ -940,7 +966,9 @@ impl State {
             let delay = self.backoff.exited(Duration::ZERO);
             return self.shell_start_in(delay);
         };
+        let gpu = self.set_gpu(config.gpu);
         let environment = Environment {
+            gpu,
             wayland_display: self.wayland_display.clone(),
             control_socket: self.control_path.display().to_string(),
             overrides: config.env,
@@ -974,6 +1002,31 @@ impl State {
                 self.shell_start_in(delay);
             }
         }
+    }
+
+    /// Offers clients the GPU, or stops to. Returns whether it is offered.
+    fn set_gpu(&mut self, wanted: bool) -> bool {
+        let wanted = wanted && !self.gpu_broken;
+        if !wanted {
+            if let Some(global) = self.dmabuf_global.take() {
+                self.dmabuf_state
+                    .disable_global::<State>(&self.display_handle, &global);
+            }
+        } else if self.dmabuf_global.is_none() {
+            // `shown` is stale: nothing kept it up to date.
+            self.shown = Vec::new();
+            match gpu::advertise(&mut self.dmabuf_state, &self.display_handle) {
+                Ok(global) => self.dmabuf_global = Some(global),
+                Err(error) => tracing::warn!("{error:#}; the shell draws in software"),
+            }
+        }
+        self.dmabuf_global.is_some()
+    }
+
+    /// The client is about to be disconnected; its replacement gets no GPU.
+    pub fn gpu_failed(&mut self, error: &dyn std::error::Error) {
+        tracing::error!("unusable GPU buffer: {error}; the shell will draw in software");
+        self.gpu_broken = true;
     }
 
     fn shell_start_in(&mut self, delay: Duration) {
