@@ -552,7 +552,9 @@ mod tests {
     }
 
     /// Every `#define KEY_<NAME> <value>` in the installed kernel header must
-    /// be in the table with the same code (skipped when the header is absent).
+    /// have the same code in the table (skipped when the header is absent). An
+    /// older header lacks some of the table's keys, and the table those of a
+    /// newer one, which are only listed.
     #[test]
     fn table_matches_kernel_header() {
         let Ok(header) = std::fs::read_to_string("/usr/include/linux/input-event-codes.h") else {
@@ -578,9 +580,16 @@ mod tests {
                 None => value.parse().unwrap(),
             }
         }
+        let mut found = 0;
         for (name, value) in &defines {
-            assert_eq!(code(name), Some(resolve(&defines, value)), "KEY_{name}");
+            match code(name) {
+                Some(code) => {
+                    assert_eq!(code, resolve(&defines, value), "KEY_{name}");
+                    found += 1;
+                }
+                None => eprintln!("not in the table: KEY_{name} {value}"),
+            }
         }
-        assert_eq!(defines.len(), KEYS.len());
+        assert!(found > 500, "only {found} keys found in the header");
     }
 }
