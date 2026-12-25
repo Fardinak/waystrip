@@ -684,30 +684,31 @@ class Helper:
         selector.register(sys.stdin.fileno(), selectors.EVENT_READ, "command")
         if self.window.sock:
             selector.register(self.window.sock, selectors.EVENT_READ, "window")
-        changed, saved = True, time.monotonic()
+        saved = time.monotonic()
         self.method.read()
+        self.update()
         while True:
+            dirty = self.words and self.words.dirty
+            ready = {key.data for key, _ in selector.select(20 if dirty else None)}
+            # What the field says comes before the commands, whichever was
+            # first: they are checked against, and edit, the text as it is now.
+            changed = "field" in ready and self.method.read()
+            if "window" in ready:
+                if not self.window.read():
+                    selector.unregister(self.window.sock)
+                changed = True
             if changed:
                 self.update()
-                changed = False
-            dirty = self.words and self.words.dirty
-            for key, _ in selector.select(20 if dirty else None):
-                if key.data == "field":
-                    changed |= self.method.read()
-                elif key.data == "window":
-                    if not self.window.read():
-                        selector.unregister(self.window.sock)
-                    changed = True
-                else:
-                    data = os.read(sys.stdin.fileno(), 65536)
-                    if not data:
-                        return
-                    *lines, self.commands = (self.commands + data).split(b"\n")
-                    for line in lines:
-                        try:
-                            self.command(json.loads(line))
-                        except (ValueError, KeyError, AttributeError) as error:
-                            print("text-input: bad command:", error, file=sys.stderr)
+            if "command" in ready:
+                data = os.read(sys.stdin.fileno(), 65536)
+                if not data:
+                    return
+                *lines, self.commands = (self.commands + data).split(b"\n")
+                for line in lines:
+                    try:
+                        self.command(json.loads(line))
+                    except (ValueError, KeyError, AttributeError) as error:
+                        print("text-input: bad command:", error, file=sys.stderr)
             if dirty and time.monotonic() - saved > 20:
                 self.words.save()
                 saved = time.monotonic()

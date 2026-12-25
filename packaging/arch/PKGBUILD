@@ -1,75 +1,73 @@
-# Maintainer: waystrip contributors
+# Maintainer: Fardin K. <https://github.com/Fardinak>
+#
+# Builds a release. To build a checkout instead, run ./build-local.sh.
 
 pkgname=waystrip
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc='Touch Bar for T2 Macs drawn by Quickshell through a small Wayland compositor'
 arch=('x86_64')
 url='https://github.com/Fardinak/waystrip'
-license=('MIT')
+# MIT: waystrip, most of the Rust crates in it, and emojilib's emoji keywords.
+# Apache-2.0: some of the crates. Unicode-3.0: the emoji and their names.
+# CC-BY-2.0-FR: the word statistics, made from Tatoeba's sentences.
+license=('MIT' 'Apache-2.0' 'Unicode-3.0' 'LicenseRef-CC-BY-2.0-FR')
 depends=('glibc' 'libgcc' 'libxkbcommon' 'pixman' 'quickshell' 'systemd-libs')
 optdepends=('python: site icons and YouTube artwork in the media panel, emoji and word suggestions, Spotify clips'
             'ffmpeg: Spotify clips behind the bar'
             'hunspell: finds misspelled words for the word suggestions'
             'hunspell-en_us: English dictionary for the word suggestions')
-makedepends=('cargo')
+makedepends=('cargo' 'python')
 conflicts=('quickshell-dfr' 'tiny-dfr')
 replaces=('quickshell-dfr')
 options=('!lto')
 install=waystrip.install
-source=()
-sha256sums=()
-
-_source_root="$(realpath "$startdir/../..")"
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# Only known once the release is tagged; see "Releasing" in README.md.
+sha256sums=('set-after-tagging')
 
 prepare() {
-  rm -rf "$srcdir/source"
-  install -d "$srcdir/source"
-  cp -a \
-    "$_source_root/Cargo.toml" "$_source_root/Cargo.lock" "$_source_root/crates" \
-    "$_source_root/etc" "$_source_root/share" "$_source_root/scripts" "$_source_root/docs" \
-    "$_source_root/README.md" "$_source_root/LICENSE" \
-    "$srcdir/source/"
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
-  CARGO_TARGET_DIR="$srcdir/target" \
-    cargo build \
-      --manifest-path "$srcdir/source/Cargo.toml" \
-      --release \
-      --locked \
-      --offline
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+  python scripts/crate-licenses.py > target/crates.txt
 }
 
 check() {
-  CARGO_TARGET_DIR="$srcdir/target" \
-    cargo test \
-      --manifest-path "$srcdir/source/Cargo.toml" \
-      --release \
-      --locked \
-      --offline
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen --release
 }
 
 package() {
-  local src="$srcdir/source"
+  cd "$pkgname-$pkgver"
 
-  install -Dm755 "$srcdir/target/release/waystripd" "$pkgdir/usr/bin/waystripd"
-  install -Dm755 "$srcdir/target/release/waystrip" "$pkgdir/usr/bin/waystrip"
-  install -Dm755 "$src/scripts/waystrip-touchbar-mode" "$pkgdir/usr/lib/waystrip/waystrip-touchbar-mode"
+  install -Dm755 target/release/waystripd "$pkgdir/usr/bin/waystripd"
+  install -Dm755 target/release/waystrip "$pkgdir/usr/bin/waystrip"
+  install -Dm755 scripts/waystrip-touchbar-mode "$pkgdir/usr/lib/waystrip/waystrip-touchbar-mode"
 
-  install -Dm644 "$src/etc/systemd/system/waystripd.service" \
+  install -Dm644 etc/systemd/system/waystripd.service \
     "$pkgdir/usr/lib/systemd/system/waystripd.service"
-  install -Dm644 "$src/etc/systemd/user/waystrip.service" \
+  install -Dm644 etc/systemd/user/waystrip.service \
     "$pkgdir/usr/lib/systemd/user/waystrip.service"
-  install -Dm644 "$src/etc/udev/rules.d/99-waystrip.rules" \
+  install -Dm644 etc/udev/rules.d/99-waystrip.rules \
     "$pkgdir/usr/lib/udev/rules.d/99-waystrip.rules"
 
   install -d "$pkgdir/usr/share/waystrip"
-  cp -r --no-preserve=ownership,mode "$src/share/waystrip/touchbar" "$pkgdir/usr/share/waystrip/"
+  cp -r --no-preserve=ownership,mode share/waystrip/touchbar "$pkgdir/usr/share/waystrip/"
   find "$pkgdir/usr/share/waystrip" -type d -exec chmod 755 {} +
   find "$pkgdir/usr/share/waystrip" -type f -exec chmod 644 {} +
 
-  install -Dm644 "$src/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 "$src/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
-  install -Dm644 "$src/docs/architecture.md" "$pkgdir/usr/share/doc/$pkgname/architecture.md"
+  install -Dm644 LICENSE target/crates.txt -t "$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 share/waystrip/touchbar/data/licenses/* -t "$pkgdir/usr/share/licenses/$pkgname/data"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 docs/architecture.md "$pkgdir/usr/share/doc/$pkgname/architecture.md"
 }

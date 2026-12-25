@@ -80,7 +80,9 @@ impl Harness {
     /// With `media`, a player is playing on the harness's session bus; its
     /// items are the player's KEY=VALUE arguments (see fake-player.py).
     fn start_with(config: Option<&str>, media: Option<&[&str]>) -> Harness {
-        let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"));
+        // A build in a clean chroot has no XDG_RUNTIME_DIR.
+        let runtime =
+            std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = runtime.join(format!("qwt-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -987,7 +989,8 @@ fn spotify_clip_plays_behind_the_bar() {
 }
 
 /// A YouTube video's thumbnail is the artwork, in 16:9, or else the channel's
-/// image; over the player's own, and never that of another video.
+/// image; over the player's own, and never that of another video. Only once
+/// that is turned on.
 #[test]
 #[ignore = "runs /usr/bin/quickshell"]
 fn youtube_video_has_its_own_artwork() {
@@ -1054,6 +1057,15 @@ fn youtube_video_has_its_own_artwork() {
         h.touch_up(0);
     };
     let next = || tap(MEDIA_NEXT_X);
+    // Off by default: nothing is looked up.
+    wait_until("the artwork", || width(PLAYERS) == square);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!((width(PLAYERS), asked()), (square, String::new()));
+
+    let shell = std::fs::read_to_string(bar.join("shell.qml")).unwrap();
+    let on = shell.replace("youtubeArt: false", "youtubeArt: true");
+    assert_ne!(shell, on);
+    std::fs::write(bar.join("shell.qml"), on).unwrap();
     wait_until("the thumbnail", || width(FIRST) == wide);
     h.screenshot("touchbar-youtube.png");
 

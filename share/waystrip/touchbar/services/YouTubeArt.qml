@@ -4,7 +4,8 @@ import Quickshell.Io
 
 // Artwork for the YouTube video at `url`: its thumbnail, or its channel's image
 // for a short or a video without one. See scripts/youtube-art.py. YouTube Music
-// is left out: it has album covers.
+// is left out: it has album covers. YouTube is sent the video's id as soon as
+// `url` is one, so leave it empty to look nothing up.
 Item {
     id: root
 

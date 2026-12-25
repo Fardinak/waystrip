@@ -1,6 +1,8 @@
 /target
 packaging/arch/pkg/
 packaging/arch/src/
+packaging/arch/build/
+packaging/arch/*.tar.gz
 packaging/arch/*.pkg.tar.zst
 *.swp
 __pycache__/

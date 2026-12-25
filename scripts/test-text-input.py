@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Runs the default bar's text-input.py against a pretend desktop."""
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import select
+import signal
 import socket
 import struct
 import subprocess
@@ -114,12 +116,15 @@ class Desktop:
 
     def write(self, text, after=""):
         """Sets the field's text around the cursor; what the helper makes of it."""
+        self.send(text, after)
+        return self.read()
+
+    def send(self, text, after=""):
         self.text, self.cursor = (text + after).encode(), len(text.encode())
         data = self.text + b"\0"
         self.event(6, 2, struct.pack("=I", len(data)) + data + b"\0" * (-len(data) % 4)
                    + struct.pack("=II", self.cursor, self.cursor))
         self.done()
-        return self.read()
 
     def type(self, text):
         for i in range(len(text)):
@@ -140,6 +145,16 @@ class Desktop:
     def tell(self, **message):
         self.helper.stdin.write(json.dumps(message).encode() + b"\n")
         self.helper.stdin.flush()
+
+    @contextmanager
+    def busy(self):
+        """Has the helper find all that is sent meanwhile at once."""
+        self.helper.send_signal(signal.SIGSTOP)
+        os.waitpid(self.helper.pid, os.WUNTRACED)
+        try:
+            yield
+        finally:
+            self.helper.send_signal(signal.SIGCONT)
 
     def read(self, timeout=3):
         if not select.select([self.helper.stdout], [], [], timeout)[0]:
@@ -173,12 +188,29 @@ class TextInputTests(unittest.TestCase):
         self.assertEqual(field["found"][: len(field["emoji"])], field["emoji"])
         desktop.tell(type="emoji", id=field["id"], text="🤔")
         self.assertEqual(desktop.edited(), "I am 🤔 ")
+        self.assertEqual(desktop.read()["query"], "")
         # The word changed since: put in at the cursor instead.
-        field = desktop.write("I am thinking")
+        field = desktop.write("You are thinking")
         desktop.tell(type="emoji", id=field["id"] - 1, text="🤔")
-        self.assertEqual(desktop.edited(), "I am thinking🤔")
+        self.assertEqual(desktop.edited(), "You are thinking🤔")
+        self.assertEqual(desktop.read()["query"], "")
         for text, after in ("I am thinking ", ""), ("I am thinking.", ""), ("I am think", "ing"):
             self.assertEqual(desktop.write(text, after)["query"], "")
+
+    def test_typing_at_the_same_time_as_a_tap(self):
+        for typed_first in True, False:
+            with self.subTest(typed_first=typed_first):
+                desktop = Desktop(self)
+                desktop.enter()
+                field = desktop.write("I am think")
+                with desktop.busy():
+                    if typed_first:
+                        desktop.send("I am thinki")
+                    desktop.tell(type="emoji", id=field["id"], text="🤔")
+                    if not typed_first:
+                        desktop.send("I am thinki")
+                # Not in place of the word: it isn't the one that was tapped for.
+                self.assertEqual(desktop.edited(), "I am thinki🤔")
 
     def test_emoji_for_words_with_apostrophes_marks_and_joiners(self):
         desktop = Desktop(self)

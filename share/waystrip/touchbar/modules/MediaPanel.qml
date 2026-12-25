@@ -9,6 +9,8 @@ import qs.services
 Panel {
     id: panel
 
+    // Look up artwork for YouTube videos, which tells YouTube what plays.
+    property bool youtubeArt: false
     readonly property var player: media.player
 
     active: player !== null
@@ -17,7 +19,7 @@ Panel {
 
     NowPlaying { id: media }
     SourceIcon { id: origin; player: media.player }
-    YouTubeArt { id: youtube; url: origin.url }
+    YouTubeArt { id: youtube; url: panel.youtubeArt ? origin.url : "" }
     Binding { target: SpotifyCanvas; property: "player"; value: media.player }
     Binding { target: SpotifyCanvas; property: "inBar"; value: backdrop.visible }
 

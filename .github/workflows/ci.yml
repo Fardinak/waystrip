@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Fixed, so that a new release's lints don't fail unrelated changes.
+      RUSTUP_TOOLCHAIN: "1.100.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpixman-1-dev libsystemd-dev libxkbcommon-dev
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # test-canvas.py leaves out a test without it.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: python3 scripts/test-site-icon.py
+      - run: python3 scripts/test-youtube-art.py
+      - run: python3 scripts/test-canvas.py
+      - run: python3 scripts/test-text-input.py
+
+  # The tests that run the real Quickshell, on a fake panel. Only Arch has it
+  # packaged; the image's digest is fixed, but its packages are the newest.
+  quickshell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: archlinux:base-devel@sha256:754e5935939a70ad97ee24578ecab61bd0d04575d9d6ad0a4063bda57c825d36
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pacman -Syu --noconfirm --needed dbus libxkbcommon pixman python-gobject quickshell rust ttf-dejavu
+      # Without them the tests skip themselves and pass.
+      - run: quickshell --version && dbus-daemon --version && python3 -c 'from gi.repository import Gio'
+      # Not the one that only prints CPU use.
+      - run: cargo test --locked -p waystrip --test harness -- --ignored --test-threads=1 --skip cpu_idle_and_animating
