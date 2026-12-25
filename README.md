@@ -31,6 +31,10 @@ Esc, F-keys and media keys.
 The project is young. What has and hasn't been checked on real hardware is
 listed in [PLAN.md](PLAN.md).
 
+Waystrip is written with heavy help from Claude. I decide what goes in, test it
+on my own MacBookPro16,2 and maintain it. Bug reports from other models are very
+welcome.
+
 ```
 touchbar.qml -> Quickshell -> waystrip (your session) -> Touch Bar display
                                  ^ device access, Fn   v keys, backlight
@@ -65,7 +69,9 @@ Details: [docs/architecture.md](docs/architecture.md),
 
 ## Install
 
-On Arch Linux, build the package in `packaging/arch` (see its README), then:
+On Arch Linux, install the package from the
+[latest release](https://github.com/Fardinak/waystrip/releases), or build it in
+`packaging/arch` (see its README), then:
 
 ```sh
 sudo systemctl enable --now waystripd.service
@@ -140,14 +146,16 @@ one on macOS:
   with other browsers, it is the browser's icon. Artwork given as a web address,
   as Spotify does, is downloaded.
 
-  For a YouTube video in a browser tab the artwork is its thumbnail, in 16:9, or
-  the channel's image for shorts and videos without a thumbnail. (YouTube Music
-  is left alone, as it has album covers.) `python3` gets it from YouTube, which is
-  sent the video's ID but no account or cookies. The browser has to tell the
-  tab's address over MPRIS, as Firefox and Zen do. YouTube doesn't document where
-  the channel's image comes from and may change it; until an image is found, and
-  without one, the player's own artwork shows. The last 500 are kept, in
-  Quickshell's cache folder.
+  Set `youtubeArt` to `true` at the top of `shell.qml`, in [your own copy of the
+  bar](#writing-your-own-bar), to show a YouTube video's thumbnail as its
+  artwork, in 16:9, or the channel's image for shorts and videos without a
+  thumbnail. It is off by default because it tells YouTube what you play:
+  `python3` gets the image from YouTube, which is sent the video's ID, but no
+  account or cookies. (YouTube Music is left alone, as it has album covers.) The
+  browser has to tell the tab's address over MPRIS, as Firefox and Zen do.
+  YouTube doesn't document where the channel's image comes from and may change
+  it; until an image is found, and without one, the player's own artwork shows.
+  The last 500 are kept, in Quickshell's cache folder.
 
   ![A YouTube video, and a short](docs/images/media-youtube.png)
 
@@ -340,7 +348,7 @@ Its parts can be reused in your own bar. Import a folder with
 
 | File | What it is |
 |---|---|
-| `shell.qml` | The window, and the `layout`, `showStatus`, `emoji`, `suggestions`, `languages`, `canvasMode` and `canvasFps` switches |
+| `shell.qml` | The window, and the `layout`, `showStatus`, `emoji`, `suggestions`, `languages`, `youtubeArt`, `canvasMode` and `canvasFps` switches |
 | `Strip.qml` | The helper singleton above |
 | `components/Key.qml` | A key that holds a Linux key while touched |
 | `components/TapKey.qml` | A key-shaped button with an `icon` or a `label` that runs QML when tapped (`onTapped`) |
@@ -576,9 +584,11 @@ The word statistics are made from the English sentences of
 and their names and keywords, are from the
 [Unicode](https://www.unicode.org/license.txt) emoji and CLDR data; more English
 keywords are from [emojilib](https://github.com/muan/emojilib), © Mu-An Chiou,
-under the MIT license.
+under the MIT license. The licence texts are in
+[`share/waystrip/touchbar/data/licenses`](share/waystrip/touchbar/data/licenses).
 
 ## License
 
 MIT, see [LICENSE](LICENSE). The data in `share/waystrip/touchbar/data` has its
-own terms, see above.
+own terms, see above. The package also installs the licences of the Rust crates
+in the binaries, which `scripts/crate-licenses.py` collects.

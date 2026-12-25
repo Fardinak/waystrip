@@ -28,7 +28,7 @@
   keyboard backlight and volume sliders, and panels beside it for media and, if
   turned on, emoji and words, or every key in groups), its parts
   (`components/`, `services/`, `modules/`) and the `Strip.qml` helper.
-- Packaging: Arch `PKGBUILD` (0.6.0) with units, udev rule and install script.
+- Packaging: Arch `PKGBUILD` (0.7.0) with units, udev rule and install script.
 
 Unit and integration tests pass without hardware (`cargo test`); the tests that
 run a real Quickshell are `#[ignore]`d by default.
@@ -64,11 +64,7 @@ checked by using the bar.
       after, and the driver gets the backlight back when `waystripd` stops.
 - [x] Suspend and resume (2026-12-21): display, touch and keys work after waking.
 - [x] Upgrade from quickshell-dfr: no leftover rule forces configuration 2 at boot.
-
-## To verify on hardware
-
-- [ ] Reboot: firmware keys until login, bar after login, firmware keys at the
-      login screen and after shutdown starts.
+- [x] Reboot (2026-12-25): works.
 
 ## Could follow
 
