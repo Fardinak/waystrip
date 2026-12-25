@@ -11,6 +11,7 @@ Item {
     property bool emoji: false
     property bool suggestions: false
     property string languages: "en_US"
+    property bool youtubeArt: false
 
     // Keeps the status readable over a clip, fading out towards the panels.
     Rectangle {
@@ -46,7 +47,7 @@ Item {
         anchors { left: status.right; leftMargin: row.showStatus ? 34 : 0; top: parent.top; bottom: parent.bottom
                   right: parent.right; rightMargin: controls.collapsedWidth + 28 }
 
-        MediaPanel { priority: 1 }
+        MediaPanel { priority: 1; youtubeArt: row.youtubeArt }
         WritingPanel { emoji: row.emoji; suggestions: row.suggestions; languages: row.languages }
     }
 

@@ -32,6 +32,10 @@ ShellRoot {
     property bool suggestions: false
     // Dictionaries to check with, one for each script: "en_US,fa_IR".
     property string languages: "en_US"
+    // A YouTube video's thumbnail as its artwork ("strip" layout). It is got
+    // from YouTube, which is sent the video's ID (services/YouTubeArt.qml).
+    // Needs python3.
+    property bool youtubeArt: false
     // Spotify's looping clip of the track (services/SpotifyCanvas.qml). Needs
     // the Spotify app, python3 and ffmpeg, and the "strip" layout. Always off in
     // the power saver profile.
@@ -91,6 +95,7 @@ ShellRoot {
                 emoji: shell.emoji
                 suggestions: shell.suggestions
                 languages: shell.languages
+                youtubeArt: shell.youtubeArt
             } }
 
             FnRow {
