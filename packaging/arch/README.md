@@ -1,19 +1,44 @@
 # Arch Linux package
 
-This is a local-source package recipe for the current checkout. `prepare()`
-copies the workspace from the working tree; cargo builds offline, so the
-dependencies in `Cargo.lock` must already be in the cargo cache
-(`cargo fetch --locked` once, from the repository root).
+`PKGBUILD` builds the release it names, from its source on GitHub:
 
 ```sh
-makepkg -Cfs
-sudo pacman -U ./waystrip-0.6.0-1-x86_64.pkg.tar.zst
+makepkg -Cs
+sudo pacman -U ./waystrip-0.7.0-1-x86_64.pkg.tar.zst
 sudo systemctl enable --now waystripd.service
 systemctl --user enable --now waystrip.service
 ```
 
 The install script reloads systemd and udev but enables and restarts nothing.
 After an update, restart both services.
+
+## Building a checkout
+
+`build-local.sh` packages the working tree instead, uncommitted changes and new
+files included, with the same `PKGBUILD`. It passes its arguments on to
+`makepkg` and puts the package here:
+
+```sh
+./build-local.sh -fs
+```
+
+Cargo downloads only what its cache doesn't have yet.
+
+## Releasing
+
+The checksum in `PKGBUILD` is that of the source GitHub makes from the tag, so it
+can only be filled in afterwards. In the tagged source itself it isn't, and
+`makepkg` refuses to build there. After pushing the tag, on main
+(`updpkgsums` is in `pacman-contrib`):
+
+```sh
+updpkgsums
+makepkg --printsrcinfo > .SRCINFO
+makepkg -Cs
+```
+
+Commit `PKGBUILD` and `.SRCINFO`. With `waystrip.install`, they are also what an
+AUR repository needs.
 
 ## Upgrading from quickshell-dfr
 
@@ -25,7 +50,7 @@ the firmware keys until the new ones run:
 ```sh
 systemctl --user disable --now qdfr-wl.service
 sudo systemctl disable --now qdfrd.service
-sudo pacman -U ./waystrip-0.6.0-1-x86_64.pkg.tar.zst   # agree to remove quickshell-dfr
+sudo pacman -U ./waystrip-0.7.0-1-x86_64.pkg.tar.zst   # agree to remove quickshell-dfr
 sudo systemctl enable --now waystripd.service
 systemctl --user daemon-reload
 systemctl --user enable --now waystrip.service
